@@ -1077,3 +1077,10 @@ select:user-invalid {
     clip: rect(0, 0, 0, 0);
   }
 }
+
+/* Vereinsname in der Navigation auf kleinen Handys etwas kleiner */
+@media (max-width: 400px) {
+  .brand {
+    font-size: 0.95rem;
+  }
+}
