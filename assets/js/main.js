@@ -1,0 +1,340 @@
+/**
+ * Almadina Kulturverein e.V. – Seitenlogik für alle öffentlichen Seiten.
+ * Benötigt: assets/js/config.js (wird vorher geladen)
+ */
+(() => {
+  "use strict";
+
+  const config = window.SITE_CONFIG || {};
+  const lang = document.documentElement.lang === "ar" ? "ar" : "de";
+
+  const TEXT = {
+    de: {
+      locale: "de-DE",
+      greeting: "As-salamu alaikum – heute ist",
+      prayers: {
+        Fajr: "Fajr",
+        Sunrise: "Sonnenaufgang",
+        Dhuhr: "Dhuhr",
+        Asr: "Asr",
+        Maghrib: "Maghrib",
+        Isha: "Isha",
+      },
+      loading: "Gebetszeiten werden geladen …",
+      error: "Die Gebetszeiten konnten gerade nicht geladen werden. Bitte später erneut versuchen.",
+      nextPrayer: (name, time) => `Nächstes Gebet: ${name} um ${time} Uhr`,
+      allDone: "Alle Gebete für heute sind vorbei.",
+      copied: "Kopiert ✓",
+    },
+    ar: {
+      locale: "ar",
+      greeting: "السلام عليكم – اليوم هو",
+      prayers: {
+        Fajr: "الفجر",
+        Sunrise: "الشروق",
+        Dhuhr: "الظهر",
+        Asr: "العصر",
+        Maghrib: "المغرب",
+        Isha: "العشاء",
+      },
+      loading: "جارٍ تحميل أوقات الصلاة …",
+      error: "تعذّر تحميل أوقات الصلاة حاليًا. يرجى المحاولة لاحقًا.",
+      nextPrayer: (name, time) => `الصلاة القادمة: ${name} الساعة ${time}`,
+      allDone: "انتهت جميع صلوات اليوم.",
+      copied: "تم النسخ ✓",
+    },
+  }[lang];
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+  /** Datum als JJJJ-MM-TT in lokaler Zeit */
+  const isoDate = (date) =>
+    [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+
+  /* ------------------------------------------------------------------ */
+  /* Navigation (Mobil-Menü)                                            */
+  /* ------------------------------------------------------------------ */
+  function initNav() {
+    const toggle = $(".nav-toggle");
+    const nav = $("#site-nav");
+    if (!toggle || !nav) return;
+
+    const setOpen = (open) => {
+      nav.classList.toggle("is-open", open);
+      toggle.setAttribute("aria-expanded", String(open));
+    };
+
+    toggle.addEventListener("click", () => setOpen(!nav.classList.contains("is-open")));
+    nav.addEventListener("click", (event) => {
+      if (event.target.closest("a")) setOpen(false);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") setOpen(false);
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Footer-Jahr & Social-Links aus der Konfiguration                   */
+  /* ------------------------------------------------------------------ */
+  function initConfigBindings() {
+    $$("[data-year]").forEach((el) => {
+      el.textContent = new Date().getFullYear();
+    });
+
+    $$("[data-social]").forEach((el) => {
+      const url = config.social?.[el.dataset.social];
+      const item = el.closest("li") || el;
+      if (url) {
+        el.href = url;
+        item.hidden = false;
+      } else {
+        item.hidden = true;
+      }
+    });
+
+    $$("[data-email]").forEach((el) => {
+      if (!config.email) return;
+      const subject = el.dataset.email;
+      el.href = `mailto:${config.email}${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`;
+      if (!el.textContent.trim()) el.textContent = config.email;
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Begrüßung mit Datum                                                */
+  /* ------------------------------------------------------------------ */
+  function initGreeting() {
+    const el = $("#greeting");
+    if (!el) return;
+    const formatted = new Intl.DateTimeFormat(TEXT.locale, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(new Date());
+    el.textContent = `${TEXT.greeting} ${formatted}`;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Hinweis „nur Schwestern“                                           */
+  /* ------------------------------------------------------------------ */
+  function initSistersNotice() {
+    const el = $("#sisters-notice");
+    if (!el) return;
+    const today = isoDate(new Date());
+    el.hidden = !(config.sistersOnlyDates || []).includes(today);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Gebetszeiten (Aladhan API, pro Tag im sessionStorage zwischengespeichert) */
+  /* ------------------------------------------------------------------ */
+  const PRAYER_KEYS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
+
+  async function loadPrayerData(date) {
+    const { city = "Minden", country = "Germany", method = 1 } = config.prayer || {};
+    const day = isoDate(date);
+    const cacheKey = `prayer:${city}:${method}:${day}`;
+
+    try {
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached) return JSON.parse(cached);
+    } catch {
+      /* sessionStorage nicht verfügbar – einfach neu laden */
+    }
+
+    const [y, m, d] = day.split("-");
+    const url =
+      `https://api.aladhan.com/v1/timingsByCity/${d}-${m}-${y}` +
+      `?city=${encodeURIComponent(city)}&country=${encodeURIComponent(country)}&method=${method}`;
+
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const json = await response.json();
+    if (json.code !== 200 || !json.data?.timings) throw new Error("Unerwartete Antwort");
+
+    const data = { timings: json.data.timings, hijri: json.data.date?.hijri };
+    try {
+      sessionStorage.setItem(cacheKey, JSON.stringify(data));
+    } catch {
+      /* ignorieren */
+    }
+    return data;
+  }
+
+  /** "05:43 (CET)" -> "05:43" */
+  const cleanTime = (value) => String(value).slice(0, 5);
+
+  function minutesOf(time) {
+    const [h, m] = time.split(":").map(Number);
+    return h * 60 + m;
+  }
+
+  function highlightNext(list, status, timings) {
+    const now = new Date();
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const next = PRAYER_KEYS.filter((key) => key !== "Sunrise").find(
+      (key) => minutesOf(cleanTime(timings[key])) > nowMinutes
+    );
+
+    $$("li", list).forEach((li) => li.classList.toggle("is-next", li.dataset.prayer === next));
+    status.textContent = next
+      ? TEXT.nextPrayer(TEXT.prayers[next], cleanTime(timings[next]))
+      : TEXT.allDone;
+  }
+
+  async function initPrayerTimes() {
+    const list = $("#prayer-times");
+    const status = $("#prayer-status");
+    const hijriEl = $("#hijri-date");
+    if (!list || !status) return;
+
+    status.textContent = TEXT.loading;
+
+    try {
+      const { timings, hijri } = await loadPrayerData(new Date());
+
+      list.replaceChildren(
+        ...PRAYER_KEYS.map((key) => {
+          const li = document.createElement("li");
+          li.dataset.prayer = key;
+          const name = document.createElement("span");
+          name.className = "name";
+          name.textContent = TEXT.prayers[key];
+          const time = document.createElement("time");
+          time.className = "time";
+          time.textContent = cleanTime(timings[key]);
+          li.append(name, time);
+          return li;
+        })
+      );
+
+      if (hijriEl && hijri) {
+        hijriEl.textContent =
+          lang === "ar"
+            ? ` · ${hijri.day} ${hijri.month?.ar} ${hijri.year} هـ`
+            : ` · ${hijri.day}. ${hijri.month?.en} ${hijri.year} AH`;
+      }
+
+      highlightNext(list, status, timings);
+      // Markierung jede Minute aktualisieren
+      setInterval(() => highlightNext(list, status, timings), 60_000);
+    } catch (error) {
+      console.warn("Gebetszeiten:", error);
+      status.textContent = TEXT.error;
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Dialoge (Spenden, Freitagsgebet)                                   */
+  /* ------------------------------------------------------------------ */
+  function initDialogs() {
+    $$("[data-open-dialog]").forEach((trigger) => {
+      const dialog = document.getElementById(trigger.dataset.openDialog);
+      if (!dialog || typeof dialog.showModal !== "function") return;
+      trigger.addEventListener("click", () => dialog.showModal());
+    });
+
+    $$("dialog").forEach((dialog) => {
+      // Klick auf den Hintergrund schließt den Dialog
+      dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+      $$("[data-close-dialog]", dialog).forEach((btn) => btn.addEventListener("click", () => dialog.close()));
+    });
+
+    // Spendendaten aus der Konfiguration
+    const donation = config.donation || {};
+    $$("[data-paypal]").forEach((el) => {
+      if (donation.paypal) el.href = donation.paypal;
+      else el.hidden = true;
+    });
+
+    const ibanBox = $("#iban-box");
+    if (ibanBox) {
+      ibanBox.hidden = !donation.iban;
+      if (donation.iban) {
+        $("#iban-value").textContent = donation.iban;
+        const holder = $("#iban-holder");
+        if (holder) holder.textContent = donation.accountHolder || "";
+        const copyBtn = $("#iban-copy");
+        copyBtn?.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(donation.iban.replace(/\s+/g, ""));
+            const label = copyBtn.textContent;
+            copyBtn.textContent = TEXT.copied;
+            setTimeout(() => (copyBtn.textContent = label), 2000);
+          } catch {
+            /* Zwischenablage nicht verfügbar */
+          }
+        });
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Karussell (InfoBoard) – nutzt CSS scroll-snap                      */
+  /* ------------------------------------------------------------------ */
+  function initCarousels() {
+    $$("[data-carousel]").forEach((carousel) => {
+      const track = $(".carousel-track", carousel);
+      const slides = $$(".carousel-slide", track);
+      const dots = $(".carousel-dots", carousel);
+      if (!track || slides.length < 2) return;
+
+      const isRtl = getComputedStyle(carousel).direction === "rtl";
+      let index = 0;
+
+      const goTo = (i) => {
+        index = (i + slides.length) % slides.length;
+        // Slides sind 100 % breit; in RTL ist scrollLeft negativ
+        track.scrollTo({ left: (isRtl ? -1 : 1) * index * track.clientWidth });
+      };
+
+      const dotButtons = slides.map((_, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("aria-label", `${i + 1} / ${slides.length}`);
+        b.addEventListener("click", () => goTo(i));
+        dots?.append(b);
+        return b;
+      });
+
+      const updateDots = () => {
+        const width = track.clientWidth || 1;
+        index = Math.round(Math.abs(track.scrollLeft) / width);
+        dotButtons.forEach((b, i) => b.setAttribute("aria-current", String(i === index)));
+      };
+
+      track.addEventListener("scroll", () => requestAnimationFrame(updateDots), { passive: true });
+      $(".carousel-btn.prev", carousel)?.addEventListener("click", () => goTo(index - 1));
+      $(".carousel-btn.next", carousel)?.addEventListener("click", () => goTo(index + 1));
+      updateDots();
+
+      // Automatisch weiterblättern, pausiert bei Hover/Fokus
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!reduceMotion) {
+        let timer = setInterval(() => goTo(index + 1), 6000);
+        const pause = () => clearInterval(timer);
+        const resume = () => {
+          clearInterval(timer);
+          timer = setInterval(() => goTo(index + 1), 6000);
+        };
+        carousel.addEventListener("mouseenter", pause);
+        carousel.addEventListener("mouseleave", resume);
+        carousel.addEventListener("focusin", pause);
+        carousel.addEventListener("focusout", resume);
+      }
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    initNav();
+    initConfigBindings();
+    initGreeting();
+    initSistersNotice();
+    initDialogs();
+    initCarousels();
+    initPrayerTimes();
+  });
+})();
