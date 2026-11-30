@@ -162,11 +162,13 @@ p {
 }
 
 .brand img {
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
-  object-fit: cover;
+  object-fit: contain;
   background: #fff;
+  padding: 2px;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.35);
 }
 
 .nav-toggle {
@@ -262,7 +264,7 @@ p {
   color: #fff;
   text-align: center;
   padding: clamp(4rem, 12vw, 8rem) 0 clamp(3rem, 8vw, 5rem);
-  background: var(--green-900) url("../img/almadina.jpg") center / cover no-repeat;
+  background: var(--green-900) url("../img/almadina.jpg") center 30% / cover no-repeat;
 }
 
 .hero::before {
@@ -665,7 +667,16 @@ p {
   object-fit: cover;
 }
 
-.carousel-slide img.contain {
+/* Logo-Folie: Logo zentriert auf Weiß */
+.carousel-slide.slide-logo {
+  display: grid;
+  place-items: center;
+  padding: 8% max(8%, 64px);
+}
+
+.carousel-slide.slide-logo img {
+  width: 100%;
+  height: auto;
   object-fit: contain;
 }
 
