@@ -13,6 +13,9 @@ Webserver (z. B. GitHub Pages) hochladen.
 - **Spenden** über PayPal (optional mit IBAN zum Kopieren)
 - **Freitagsgebet-Anmeldung** (14:00 / 14:45 Uhr) über Google Forms
 - **Mitglieder-Login** mit Firebase Authentication und geschütztem Mitgliederbereich
+  (vorerst ausgeblendet – die Seiten `routing/mitglieder.html` und `routing/almadinaprogramm.html`
+  sind noch vorhanden, aber nicht mehr verlinkt)
+- **Mitglied werden** – Anfrage per E-Mail
 - **Arabische Version** mit Rechts-nach-links-Layout
 - Responsiv (Handy, Tablet, Desktop), barrierearm, ohne Google Fonts oder andere Tracker-CDNs
 
