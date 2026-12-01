@@ -11,7 +11,6 @@ Webserver (z. B. GitHub Pages) hochladen.
   inklusive Hijri-Datum und Markierung des nächsten Gebets
 - **Unterricht & Noor Almadina Schule** – Anmeldung per E-Mail
 - **Spenden** über PayPal (optional mit IBAN zum Kopieren)
-- **Freitagsgebet-Anmeldung** (14:00 / 14:45 Uhr) über Google Forms
 - **Mitglieder-Login** mit Firebase Authentication und geschütztem Mitgliederbereich
   (vorerst ausgeblendet – die Seiten `routing/mitglieder.html` und `routing/almadinaprogramm.html`
   sind noch vorhanden, aber nicht mehr verlinkt)
@@ -25,8 +24,6 @@ Webserver (z. B. GitHub Pages) hochladen.
 index.html                  Startseite (Deutsch)
 routing/
   arabic.html               Startseite (Arabisch)
-  freitagsgebet.html        Anmeldung Freitagsgebet 14:00 Uhr
-  freitagsgebet14_45_uhr.html  Anmeldung Freitagsgebet 14:45 Uhr
   mitglieder.html           Mitglieder-Login / Registrierung
   almadinaprogramm.html     Mitgliederbereich (nur nach Login)
   datenschutz.html          Datenschutzerklärung
