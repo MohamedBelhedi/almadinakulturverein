@@ -137,6 +137,27 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Freitagsgebet: Uhrzeit aus config.js, "Heute"-Hinweis am Freitag   */
+  /* ------------------------------------------------------------------ */
+  function initJumua() {
+    const card = $("#freitagsgebet");
+    if (!card) return;
+    const { uhrzeit, gueltigBis } = config.jumua || {};
+    const clock = $("[data-jumua-clock]", card);
+    if (clock && /^\d{1,2}:\d{2}$/.test(uhrzeit || "")) clock.textContent = uhrzeit;
+
+    const now = new Date();
+    const expired = Boolean(gueltigBis && isoDate(now) > gueltigBis);
+    const isFriday = now.getDay() === 5;
+    $("[data-jumua-time]", card).hidden = expired;
+    $("[data-jumua-note]", card).hidden = expired;
+    $("[data-jumua-later]", card).hidden = !expired;
+    const today = $("[data-jumua-today]", card);
+    if (today) today.hidden = expired || !isFriday;
+    card.classList.toggle("is-today", !expired && isFriday);
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Gebetszeiten                                                       */
   /*  1. Eigener Gebetsplan des Vereins (assets/data/inhalte.json)      */
   /*  2. Sonst Aladhan-API mit angepassten Einstellungen (config.js),   */
@@ -476,6 +497,7 @@
     initConfigBindings();
     initGreeting();
     initSistersNotice();
+    initJumua();
     initDialogs();
 
     const content = await loadContent();
