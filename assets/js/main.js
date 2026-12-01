@@ -226,7 +226,7 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Dialoge (Spenden, Freitagsgebet)                                   */
+  /* Dialoge (Spenden)                                                  */
   /* ------------------------------------------------------------------ */
   function initDialogs() {
     $$("[data-open-dialog]").forEach((trigger) => {
