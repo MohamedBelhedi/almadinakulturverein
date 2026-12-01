@@ -1,12 +1,20 @@
 /**
  * Almadina Kulturverein e.V. – Seitenlogik für alle öffentlichen Seiten.
  * Benötigt: assets/js/config.js (wird vorher geladen)
+ * Inhalte (InfoBoard, Neuigkeiten, Gebetsplan): assets/data/inhalte.json
  */
 (() => {
   "use strict";
 
   const config = window.SITE_CONFIG || {};
   const lang = document.documentElement.lang === "ar" ? "ar" : "de";
+
+  // Wurzel der Webseite – main.js liegt in assets/js/
+  const SITE_ROOT = new URL("../../", document.currentScript?.src || location.href);
+  const siteUrl = (path) => new URL(path, SITE_ROOT).href;
+  /** Nur Bilder aus assets/img/ zulassen (Inhalte kommen aus einer bearbeitbaren Datei) */
+  const safeImage = (path) =>
+    typeof path === "string" && /^assets\/img\/[\w\-./]+$/.test(path) && !path.includes("..") ? siteUrl(path) : null;
 
   const TEXT = {
     de: {
@@ -25,6 +33,7 @@
       nextPrayer: (name, time) => `Nächstes Gebet: ${name} um ${time} Uhr`,
       allDone: "Alle Gebete für heute sind vorbei.",
       copied: "Kopiert ✓",
+      until: "bis",
     },
     ar: {
       locale: "ar",
@@ -42,6 +51,7 @@
       nextPrayer: (name, time) => `الصلاة القادمة: ${name} الساعة ${time}`,
       allDone: "انتهت جميع صلوات اليوم.",
       copied: "تم النسخ ✓",
+      until: "حتى",
     },
   }[lang];
 
@@ -128,7 +138,7 @@
 
   /* ------------------------------------------------------------------ */
   /* Gebetszeiten                                                       */
-  /*  1. Eigener Gebetsplan des Vereins (assets/js/gebetsplan.js)       */
+  /*  1. Eigener Gebetsplan des Vereins (assets/data/inhalte.json)      */
   /*  2. Sonst Aladhan-API mit angepassten Einstellungen (config.js),   */
   /*     pro Tag im sessionStorage zwischengespeichert                  */
   /* ------------------------------------------------------------------ */
@@ -138,23 +148,15 @@
   const pad = (time) => time.padStart(5, "0");
 
   /** Zeiten für einen Tag aus dem eigenen Gebetsplan lesen (oder null) */
-  function fromOwnPlan(date) {
-    const plan = window.GEBETSPLAN || {};
+  function fromOwnPlan(date, content) {
     const monthKey = isoDate(date).slice(0, 7);
-    const text = plan[monthKey];
-    if (!text) return null;
-
-    for (const line of text.trim().split("\n")) {
-      const parts = line.trim().split(/\s+/);
-      if (Number(parts[0]) !== date.getDate()) continue;
-      const times = parts.slice(1);
-      if (times.length !== PRAYER_KEYS.length || !times.every((t) => /^\d{1,2}:\d{2}$/.test(t))) {
-        console.warn(`Gebetsplan ${monthKey}: Zeile für Tag ${parts[0]} ist unvollständig.`);
-        return null;
-      }
-      return Object.fromEntries(PRAYER_KEYS.map((key, i) => [key, pad(times[i])]));
+    const times = content?.gebetsplan?.[monthKey]?.[String(date.getDate())];
+    if (!times) return null;
+    if (!Array.isArray(times) || times.length !== PRAYER_KEYS.length || !times.every((t) => /^\d{1,2}:\d{2}$/.test(t))) {
+      console.warn(`Gebetsplan ${monthKey}: Eintrag für Tag ${date.getDate()} ist unvollständig.`);
+      return null;
     }
-    return null;
+    return Object.fromEntries(PRAYER_KEYS.map((key, i) => [key, pad(times[i])]));
   }
 
   async function fromApi(date) {
@@ -193,8 +195,8 @@
     return timings;
   }
 
-  async function loadPrayerTimes(date) {
-    return fromOwnPlan(date) || (await fromApi(date));
+  async function loadPrayerTimes(date, content) {
+    return fromOwnPlan(date, content) || (await fromApi(date));
   }
 
   /** Hijri-Datum direkt im Browser berechnen (Umm-al-Qura-Kalender) */
@@ -228,7 +230,7 @@
       : TEXT.allDone;
   }
 
-  async function initPrayerTimes() {
+  async function initPrayerTimes(content) {
     const list = $("#prayer-times");
     const status = $("#prayer-status");
     const hijriEl = $("#hijri-date");
@@ -238,7 +240,7 @@
 
     try {
       const today = new Date();
-      const timings = await loadPrayerTimes(today);
+      const timings = await loadPrayerTimes(today, content);
 
       list.replaceChildren(
         ...PRAYER_KEYS.map((key) => {
@@ -315,6 +317,105 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Inhalte aus assets/data/inhalte.json                               */
+  /* ------------------------------------------------------------------ */
+  async function loadContent() {
+    try {
+      // no-cache: Änderungen vom Telegram-Bot sofort sichtbar (Browser fragt kurz beim Server nach)
+      const response = await fetch(siteUrl("assets/data/inhalte.json"), { cache: "no-cache" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      console.warn("Inhalte:", error);
+      return null;
+    }
+  }
+
+  /** InfoBoard-Folien aus den Inhalten aufbauen (sonst bleiben die Folien aus dem HTML) */
+  function renderInfoboard(content) {
+    const items = (content?.infoboard || []).filter((item) => safeImage(item.bild));
+    const track = $("[data-carousel] .carousel-track");
+    if (!track || items.length === 0) return;
+
+    track.replaceChildren(
+      ...items.map((item) => {
+        const li = document.createElement("li");
+        li.className = "carousel-slide";
+        if (item.stil === "logo") li.classList.add("slide-logo");
+        if (item.stil === "plakat") li.classList.add("slide-poster");
+        const img = document.createElement("img");
+        img.src = safeImage(item.bild);
+        img.alt = (lang === "ar" && item.titel_ar) || item.titel || "";
+        img.loading = "lazy";
+        li.append(img);
+        const caption = (lang === "ar" && item.titel_ar) || item.titel;
+        if (caption && item.stil !== "logo") {
+          const p = document.createElement("p");
+          p.className = "carousel-caption";
+          p.textContent = caption;
+          li.append(p);
+        }
+        return li;
+      })
+    );
+  }
+
+  /** Neuigkeiten & Termine anzeigen – abgelaufene ("bis" in der Vergangenheit) werden ausgeblendet */
+  function renderNews(content) {
+    const section = $("#neuigkeiten");
+    const list = $("#news-list");
+    if (!section || !list) return;
+
+    const today = isoDate(new Date());
+    const items = (content?.neuigkeiten || [])
+      .filter((n) => n && n.titel && (!n.bis || n.bis >= today))
+      .sort((a, b) => String(b.datum || "").localeCompare(String(a.datum || "")));
+    section.hidden = items.length === 0;
+    if (items.length === 0) return;
+
+    const fmt = new Intl.DateTimeFormat(TEXT.locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    const formatDate = (iso) => {
+      const d = /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? new Date(`${iso}T12:00:00`) : null;
+      return d ? fmt.format(d) : "";
+    };
+
+    list.replaceChildren(
+      ...items.map((n) => {
+        const card = document.createElement("article");
+        card.className = "card news-card";
+        const image = safeImage(n.bild);
+        if (image) {
+          const img = document.createElement("img");
+          img.src = image;
+          img.alt = "";
+          img.loading = "lazy";
+          img.className = "news-image";
+          card.append(img);
+        }
+        const date = formatDate(n.datum);
+        if (date) {
+          const time = document.createElement("time");
+          time.className = "news-date";
+          time.dateTime = n.datum;
+          time.textContent = n.bis && n.bis !== n.datum ? `${date} ${TEXT.until} ${formatDate(n.bis)}` : date;
+          card.append(time);
+        }
+        const h3 = document.createElement("h3");
+        h3.textContent = (lang === "ar" && n.titel_ar) || n.titel;
+        card.append(h3);
+        const text = (lang === "ar" && n.text_ar) || n.text;
+        if (text) {
+          const p = document.createElement("p");
+          p.className = "news-text";
+          p.textContent = text;
+          card.append(p);
+        }
+        return card;
+      })
+    );
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Karussell (InfoBoard) – nutzt CSS scroll-snap                      */
   /* ------------------------------------------------------------------ */
   function initCarousels() {
@@ -370,13 +471,17 @@
     });
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
+  document.addEventListener("DOMContentLoaded", async () => {
     initNav();
     initConfigBindings();
     initGreeting();
     initSistersNotice();
     initDialogs();
+
+    const content = await loadContent();
+    renderInfoboard(content);
     initCarousels();
-    initPrayerTimes();
+    renderNews(content);
+    initPrayerTimes(content);
   });
 })();

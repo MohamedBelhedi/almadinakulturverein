@@ -7,7 +7,7 @@ Webserver (z. B. GitHub Pages) hochladen.
 
 ## Funktionen
 
-- **Gebetszeiten** für Minden aus dem eigenen Gebetsplan des Vereins (`assets/js/gebetsplan.js`),
+- **Gebetszeiten** für Minden aus dem eigenen Gebetsplan des Vereins (`assets/data/inhalte.json`),
   inklusive Hijri-Datum und Markierung des nächsten Gebets. Für Monate ohne Plan werden sie über die
   [Aladhan-API](https://aladhan.com/prayer-times-api) berechnet, mit an den Plan angepassten Einstellungen.
 - **Unterricht & Noor Almadina Schule** – Anmeldung per E-Mail
@@ -16,6 +16,8 @@ Webserver (z. B. GitHub Pages) hochladen.
   (vorerst ausgeblendet – die Seiten `routing/mitglieder.html` und `routing/almadinaprogramm.html`
   sind noch vorhanden, aber nicht mehr verlinkt)
 - **Mitglied werden** – Anfrage per E-Mail
+- **InfoBoard und Neuigkeiten & Termine** aus `assets/data/inhalte.json`; abgelaufene Termine verschwinden automatisch
+- **Pflege per Telegram:** Über einen n8n-Workflow lassen sich Bilder, Termine und Gebetspläne per Telegram-Nachricht eintragen, siehe [`n8n/README.md`](n8n/README.md)
 - **Arabische Version** mit Rechts-nach-links-Layout
 - Responsiv (Handy, Tablet, Desktop), barrierearm, ohne Google Fonts oder andere Tracker-CDNs
 
@@ -32,10 +34,11 @@ routing/
 assets/
   css/style.css             Gemeinsames Stylesheet
   js/config.js              ⚙️ Einstellungen (Links, Spenden, Termine)
-  js/gebetsplan.js          🕌 Gebetsplan des Vereins (pro Monat)
   js/main.js                Navigation, Gebetszeiten, Dialoge, Karussell
   js/auth.js                Firebase-Login und Schutz des Mitgliederbereichs
-  img/                      Bilder
+  data/inhalte.json         📝 Inhalte: InfoBoard, Neuigkeiten, Gebetsplan
+  img/                      Bilder (img/uploads/: vom Telegram-Bot hochgeladen)
+n8n/                        Telegram-Workflow zum Pflegen der Inhalte
 ```
 
 ## Inhalte anpassen
@@ -50,20 +53,20 @@ Fast alles, was sich regelmäßig ändert, steht in **`assets/js/config.js`**:
 | `donation`         | PayPal-Link und optional IBAN                                     |
 | `sistersOnlyDates` | Tage, an denen der Unterricht nur für Schwestern ist (`JJJJ-MM-TT`) |
 
-## Gebetsplan für einen neuen Monat eintragen
+## Inhalte: InfoBoard, Neuigkeiten, Gebetsplan
 
-In `assets/js/gebetsplan.js` einen neuen Block anlegen, eine Zeile pro Tag:
+Am einfachsten über den **Telegram-Bot** (siehe [`n8n/README.md`](n8n/README.md)). Von Hand geht es in
+[`assets/data/inhalte.json`](assets/data/inhalte.json):
 
-```js
-  "2027-01": `
-     1  6:39  8:32  12:30  14:07  16:24  18:11
-     2  ...
-  `,
-```
+- `infoboard`: Liste der Karussell-Folien: `bild` (Pfad unter `assets/img/`), `titel`, optional `titel_ar`
+  und `stil` (`logo`, `plakat` oder leer für Fotos)
+- `neuigkeiten`: `titel`, `text`, optional `titel_ar`/`text_ar`, `datum` und `bis` (JJJJ-MM-TT; nach `bis`
+  wird der Eintrag nicht mehr angezeigt) sowie `bild`
+- `gebetsplan`: pro Monat (`"2027-01"`) und Tag (`"1"`) die Zeiten Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha
 
-Spalten: Tag, Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha. Fehlt ein Monat, berechnet die Seite die
-Zeiten automatisch über die API. Die Einstellungen in `config.js` wurden aus den Vereinsplänen
-September–Dezember 2026 ermittelt (Abweichung dort höchstens 1–4 Minuten).
+Fehlt der Gebetsplan für einen Monat, berechnet die Seite die Zeiten automatisch über die API. Die
+Einstellungen in `config.js` wurden aus den Vereinsplänen September–Dezember 2026 ermittelt
+(Abweichung dort höchstens 1–4 Minuten).
 
 ## Lokal testen
 

@@ -1084,3 +1084,58 @@ select:user-invalid {
     font-size: 0.95rem;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Inhalte aus assets/data/inhalte.json (InfoBoard-Beschriftung, Neuigkeiten)
+   -------------------------------------------------------------------------- */
+
+/* Plakat-Folie: Bild vollständig sichtbar (z. B. Veranstaltungsplakate) */
+.carousel-slide.slide-poster {
+  background: var(--green-900);
+}
+
+.carousel-slide.slide-poster img {
+  object-fit: contain;
+}
+
+.carousel-caption {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 2.5rem 1.25rem 1rem;
+  background: linear-gradient(to top, rgb(12 59 46 / 0.85), transparent);
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+}
+
+.news-card {
+  overflow: hidden;
+}
+
+.news-card .news-image {
+  width: calc(100% + 3.5rem);
+  max-width: none;
+  margin: -1.75rem -1.75rem 1rem;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.news-date {
+  display: block;
+  color: var(--gold-500);
+  font-weight: 600;
+  font-size: 0.95rem;
+  margin-bottom: 0.25rem;
+}
+
+.news-text {
+  white-space: pre-line;
+}
+
+/* Auch eine einzelne Neuigkeit nicht über die ganze Breite ziehen */
+#news-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 360px));
+  justify-content: center;
+}

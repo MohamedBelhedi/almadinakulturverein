@@ -5,7 +5,7 @@
  */
 window.SITE_CONFIG = {
   // Gebetszeiten
-  // Vorrang hat immer der eigene Gebetsplan in assets/js/gebetsplan.js.
+  // Vorrang hat immer der eigene Gebetsplan in assets/data/inhalte.json ("gebetsplan").
   // Nur für Monate ohne Plan werden die Zeiten über die Aladhan-API berechnet
   // (https://aladhan.com/prayer-times-api). Die Einstellungen unten wurden aus den
   // Vereinsplänen September–Dezember 2026 ermittelt: Abweichung dort höchstens 1–4 Minuten
