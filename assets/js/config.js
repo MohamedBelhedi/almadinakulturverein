@@ -24,6 +24,14 @@ window.SITE_CONFIG = {
     tune: "0,-29,-4,3,4,6,0,26,0",
   },
 
+  // Freitagsgebet: Uhrzeit und bis wann sie gilt (Format JJJJ-MM-TT).
+  // Nach diesem Datum blendet die Seite die Uhrzeit aus und zeigt "wird bald bekannt gegeben".
+  // Sommerzeit 2027 beginnt am 28. März.
+  jumua: {
+    uhrzeit: "13:15",
+    gueltigBis: "2027-03-27",
+  },
+
   // Kontakt
   email: "almadinakulturvereinev@gmail.com",
 

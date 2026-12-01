@@ -18,7 +18,13 @@ try {
   return nurAntwort('⚠️ Ich habe die Antwort nicht verstanden. Bitte noch einmal versuchen.');
 }
 
-const istDatum = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d));
+// Echtes Kalenderdatum? (Date.parse würde z. B. den 31.02. still in den 03.03. umwandeln)
+const istDatum = (d) => {
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const [j, m, t] = d.split('-').map(Number);
+  const x = new Date(Date.UTC(j, m - 1, t));
+  return x.getUTCFullYear() === j && x.getUTCMonth() === m - 1 && x.getUTCDate() === t;
+};
 const istZeit = (t) => typeof t === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(t);
 const minuten = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
