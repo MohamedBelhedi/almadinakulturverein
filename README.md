@@ -62,7 +62,8 @@ In `assets/js/gebetsplan.js` einen neuen Block anlegen, eine Zeile pro Tag:
 ```
 
 Spalten: Tag, Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha. Fehlt ein Monat, berechnet die Seite die
-Zeiten automatisch über die API (Abweichung zum Vereinsplan meist höchstens 1–2 Minuten).
+Zeiten automatisch über die API. Die Einstellungen in `config.js` wurden aus den Vereinsplänen
+September–Dezember 2026 ermittelt (Abweichung dort höchstens 1–4 Minuten).
 
 ## Lokal testen
 
