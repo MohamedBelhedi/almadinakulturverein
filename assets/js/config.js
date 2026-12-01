@@ -4,12 +4,24 @@
  * ohne den restlichen Code anfassen zu müssen.
  */
 window.SITE_CONFIG = {
-  // Gebetszeiten (https://aladhan.com/prayer-times-api)
+  // Gebetszeiten
+  // Vorrang hat immer der eigene Gebetsplan in assets/js/gebetsplan.js.
+  // Nur für Monate ohne Plan werden die Zeiten über die Aladhan-API berechnet
+  // (https://aladhan.com/prayer-times-api). Die Einstellungen unten wurden aus den
+  // Vereinsplänen September–Dezember 2026 ermittelt: Abweichung dort höchstens 1–4 Minuten
+  // (Dhuhr 1, Sonnenaufgang 2, Isha 2, Fajr 3, Asr 3, Maghrib 4).
+  // Für Frühling/Sommer noch nicht überprüft – mit einem Sommerplan nachjustieren.
   prayer: {
-    city: "Minden",
-    country: "Germany",
-    // Berechnungsmethode der Aladhan-API (1 = University of Islamic Sciences, Karachi)
-    method: 1,
+    latitude: 52.2899, // Minden
+    longitude: 8.9165,
+    timezone: "Europe/Berlin", // Sommer-/Winterzeit wird automatisch berücksichtigt
+    // Eigene Berechnung: Fajr 12°, Maghrib = Sonnenuntergang, Isha 12°
+    method: 99,
+    methodSettings: "12,null,12",
+    // Asr nach Schafi'i/Maliki/Hanbali (0) – Hanafi wäre 1
+    school: 0,
+    // Minuten-Korrektur je Zeit: Imsak, Fajr, Shuruq, Dhuhr, Asr, Maghrib, Sonnenuntergang, Isha, Mitternacht
+    tune: "0,-29,-4,3,4,6,0,26,0",
   },
 
   // Kontakt
