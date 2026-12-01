@@ -1,0 +1,384 @@
+{
+  "name": "Almadina – Webseite per Telegram pflegen",
+  "nodes": [
+    {
+      "id": "f8556534-9a09-4109-afd2-c47deb106a0e",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {
+          "download": true,
+          "imageSize": "large"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "id": "ddc29e54-e6a2-458f-b13b-436ea77bb6fa",
+      "name": "Zugriff prüfen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Telegram-IDs der Personen, die Inhalte ändern dürfen.\n// Eigene ID herausfinden: in Telegram @userinfobot anschreiben.\nconst ERLAUBTE_IDS = [123456789];\n\nconst MAX_BILD_BYTES = 4 * 1024 * 1024; // Claude akzeptiert Bilder bis 5 MB\nconst BILD_TYPEN = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];\n\nconst eingang = $input.first();\nconst msg = eingang.json.message;\nif (!msg || !ERLAUBTE_IDS.includes(msg.from?.id)) {\n  return []; // Unbekannte Absender: stillschweigend ignorieren\n}\n\nconst item = {\n  chatId: msg.chat.id,\n  absender: [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' '),\n  text: (msg.text || msg.caption || '').trim(),\n  bildBase64: null,\n  bildTyp: null,\n  fehler: null,\n};\n\nconst bin = eingang.binary?.data;\nif (bin) {\n  const typ = (bin.mimeType || 'image/jpeg').toLowerCase();\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  if (!BILD_TYPEN.includes(typ)) {\n    item.fehler = 'Diese Datei ist kein Bild (JPG, PNG, WebP oder GIF).';\n  } else if (buf.length > MAX_BILD_BYTES) {\n    item.fehler = 'Das Bild ist zu groß (max. 4 MB). Bitte als normales Foto senden, nicht als Datei.';\n  } else {\n    item.bildBase64 = buf.toString('base64');\n    item.bildTyp = typ;\n  }\n}\nreturn [{ json: item }];\n"
+      }
+    },
+    {
+      "id": "f369cf2f-37c3-4f15-9806-a37dfa33b9e9",
+      "name": "Inhalte laden",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/MohamedBelhedi/almadinakulturverein/contents/assets/data/inhalte.json?ref=main",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "GitHub Token"
+        }
+      }
+    },
+    {
+      "id": "35e27183-18aa-4c79-8081-edea768012f2",
+      "name": "Anfrage bauen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Baut die Anfrage an Claude: aktuelle Inhalte + Nachricht (+ Bild).\nconst start = $('Zugriff prüfen').first().json;\nconst datei = $input.first().json;\nconst inhalte = JSON.parse(Buffer.from(datei.content, 'base64').toString('utf8'));\ninhalte.infoboard = inhalte.infoboard || [];\ninhalte.neuigkeiten = inhalte.neuigkeiten || [];\ninhalte.gebetsplan = inhalte.gebetsplan || {};\n\nconst heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }); // JJJJ-MM-TT\n\nconst nullable = (schema) => ({ anyOf: [schema, { type: 'null' }] });\nconst zeit = { type: 'string', description: 'Uhrzeit HH:MM (24 Stunden)' };\nconst SCHEMA = {\n  type: 'object',\n  additionalProperties: false,\n  required: ['aktion', 'antwort', 'titel', 'titel_ar', 'text', 'text_ar', 'datum', 'bis', 'loeschen_id', 'gebetsplan'],\n  properties: {\n    aktion: {\n      type: 'string',\n      enum: ['infoboard_hinzufuegen', 'neuigkeit_hinzufuegen', 'gebetsplan_eintragen', 'eintrag_loeschen', 'rueckfrage'],\n    },\n    antwort: { type: 'string', description: 'Kurze Antwort an den Absender auf Deutsch' },\n    titel: nullable({ type: 'string' }),\n    titel_ar: nullable({ type: 'string' }),\n    text: nullable({ type: 'string' }),\n    text_ar: nullable({ type: 'string' }),\n    datum: nullable({ type: 'string', description: 'JJJJ-MM-TT' }),\n    bis: nullable({ type: 'string', description: 'JJJJ-MM-TT' }),\n    loeschen_id: nullable({ type: 'string' }),\n    gebetsplan: nullable({\n      type: 'object',\n      additionalProperties: false,\n      required: ['monat', 'tage'],\n      properties: {\n        monat: { type: 'string', description: 'JJJJ-MM' },\n        tage: {\n          type: 'array',\n          items: {\n            type: 'object',\n            additionalProperties: false,\n            required: ['tag', 'fajr', 'shuruq', 'dhuhr', 'asr', 'maghrib', 'isha'],\n            properties: {\n              tag: { type: 'integer' },\n              fajr: zeit, shuruq: zeit, dhuhr: zeit, asr: zeit, maghrib: zeit, isha: zeit,\n            },\n          },\n        },\n      },\n    }),\n  },\n};\n\nconst SYSTEM = `Du pflegst die Webseite des Al-Madina Kulturvereins e.V. in Minden (Moschee).\nVorstandsmitglieder schicken dir per Telegram Nachrichten, oft mit Foto. Entscheide, welche Aktion gemeint ist, und fülle die Felder aus. Felder, die zur Aktion nicht passen, sind null.\n\nAktionen:\n- infoboard_hinzufuegen: Ein Bild (Plakat, Foto, Ankündigung) soll ins InfoBoard-Karussell. Nur mit Bild möglich. \"titel\" = kurze Bildunterschrift.\n- neuigkeit_hinzufuegen: Eine Neuigkeit oder ein Termin (Veranstaltung, Kurs, Hinweis). \"titel\" und \"text\" auf Deutsch; \"datum\" = Datum des Termins bzw. heute bei allgemeinen Neuigkeiten; \"bis\" = letzter Tag, an dem der Eintrag angezeigt wird (bei Terminen der Termin selbst bzw. dessen letzter Tag, bei allgemeinen Hinweisen 30 Tage nach heute, wenn nichts anderes gesagt wird). Ein mitgeschicktes Bild wird automatisch angezeigt.\n- gebetsplan_eintragen: Das Bild ist ein monatlicher Gebetsplan. Lies JEDE Zeile ab und gib pro Tag fajr, shuruq, dhuhr, asr, maghrib, isha an. Achtung: Die Tabelle ist oft von rechts nach links aufgebaut (Datum rechts, Isha links) – ordne die Spalten anhand der Überschriften zu (Fajr/Morgn/فجر, Shrk/شروق, Mittag/ظهر, NMitg/عصر, Mgrb/مغرب, Isha/عشاء). Übernimm die Zeiten exakt wie gedruckt, auch wenn dir ein Wert falsch vorkommt; erwähne mögliche Tippfehler in \"antwort\". \"monat\" = Monat des Plans.\n- eintrag_loeschen: Ein vorhandener Eintrag soll entfernt werden. \"loeschen_id\" = id aus der Liste unten.\n- rueckfrage: Wenn unklar ist, was gemeint ist, oder Angaben fehlen (z. B. InfoBoard ohne Bild). Stelle in \"antwort\" eine kurze Rückfrage.\n\nÜbersetze Titel und Text zusätzlich ins Arabische (\"titel_ar\", \"text_ar\"), sofern es sich um eine Neuigkeit oder einen InfoBoard-Titel handelt. Erfinde keine Details, die nicht in der Nachricht stehen.\n\"antwort\" beschreibt in einem Satz auf Deutsch, was gespeichert wird (oder die Rückfrage).`;\n\nconst liste = [\n  ...inhalte.infoboard.map((i) => `InfoBoard | id=${i.id} | ${i.titel || ''}`),\n  ...inhalte.neuigkeiten.map((n) => `Neuigkeit | id=${n.id} | ${n.datum || ''} | ${n.titel}`),\n].join('\\n') || '(keine)';\n\nconst content = [];\nif (start.bildBase64) {\n  content.push({ type: 'image', source: { type: 'base64', media_type: start.bildTyp, data: start.bildBase64 } });\n}\ncontent.push({\n  type: 'text',\n  text:\n    `Heute ist ${heute}.\\n\\nVorhandene Einträge:\\n${liste}\\n\\n` +\n    `Gebetsplan vorhanden für: ${Object.keys(inhalte.gebetsplan).join(', ') || '(keine)'}\\n\\n` +\n    `Nachricht von ${start.absender}${start.bildBase64 ? ' (mit Bild)' : ' (ohne Bild)'}:\\n${start.text || '(kein Text)'}`,\n});\n\nconst body = {\n  model: 'claude-opus-5-5',\n  max_tokens: 16000,\n  // Lehnt Claude aus Sicherheitsgründen ab, springt automatisch ein anderes Modell ein\n  fallbacks: 'default',\n  output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },\n  system: SYSTEM,\n  messages: [{ role: 'user', content }],\n};\n\nreturn [{ json: { body, inhalte, sha: datei.sha } }];\n"
+      }
+    },
+    {
+      "id": "b6b8fc9e-00cb-4975-ad98-7493f94d4a1c",
+      "name": "Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2026-10-21"
+            },
+            {
+              "name": "anthropic-beta",
+              "value": "server-side-fallback-2026-07-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 300000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Anthropic API Key"
+        }
+      }
+    },
+    {
+      "id": "d8c5dda5-db66-4154-a8dc-20786aefe1f6",
+      "name": "Änderung anwenden",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Wertet Claudes Antwort aus, prüft sie und bereitet die Dateien für GitHub vor.\nconst start = $('Zugriff prüfen').first().json;\nconst vorher = $('Anfrage bauen').first().json;\nconst res = $input.first().json;\nconst inhalte = vorher.inhalte;\n\nconst nurAntwort = (antwort) => [{ json: { aenderung: false, chatId: start.chatId, antwort } }];\n\nif (start.fehler) return nurAntwort(`⚠️ ${start.fehler}`);\nif (res.type === 'error') return nurAntwort(`⚠️ Claude ist gerade nicht erreichbar (${res.error?.type || 'Fehler'}). Bitte später erneut versuchen.`);\nif (res.stop_reason === 'refusal') return nurAntwort('⚠️ Die Anfrage wurde abgelehnt. Bitte anders formulieren.');\nif (res.stop_reason === 'max_tokens') return nurAntwort('⚠️ Die Antwort war zu lang. Bitte kürzer formulieren.');\n\nlet e;\ntry {\n  e = JSON.parse((res.content || []).find((b) => b.type === 'text').text);\n} catch {\n  return nurAntwort('⚠️ Ich habe die Antwort nicht verstanden. Bitte noch einmal versuchen.');\n}\n\nconst istDatum = (d) => typeof d === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(d) && !isNaN(Date.parse(d));\nconst istZeit = (t) => typeof t === 'string' && /^([01]?\\d|2[0-3]):[0-5]\\d$/.test(t);\nconst minuten = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };\nconst text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);\n\nconst jetzt = new Date();\nconst stempel = jetzt.toLocaleString('sv-SE', { timeZone: 'Europe/Berlin' }).replace(/[^0-9]/g, '').slice(0, 14);\nconst id = `t${stempel}`;\nconst endung = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[start.bildTyp] || 'jpg';\nconst bildPfad = `assets/img/uploads/${stempel}.${endung}`;\n\nconst dateien = [];\nlet commitText;\n\nswitch (e.aktion) {\n  case 'infoboard_hinzufuegen': {\n    if (!start.bildBase64) return nurAntwort('Für das InfoBoard brauche ich ein Bild. Bitte schick das Bild mit einer kurzen Beschreibung.');\n    dateien.push({ pfad: bildPfad, inhalt: start.bildBase64 });\n    inhalte.infoboard.push({ id, bild: bildPfad, titel: text(e.titel) || '', titel_ar: text(e.titel_ar), stil: 'plakat' });\n    commitText = `InfoBoard: ${text(e.titel) || 'neues Bild'}`;\n    break;\n  }\n  case 'neuigkeit_hinzufuegen': {\n    if (!text(e.titel)) return nurAntwort('Mir fehlt ein Titel für die Neuigkeit. Wie soll sie heißen?');\n    if (e.datum && !istDatum(e.datum)) return nurAntwort('Das Datum konnte ich nicht lesen. Bitte als Datum angeben, z. B. 14.12.2026.');\n    if (e.bis && !istDatum(e.bis)) return nurAntwort('Das Enddatum konnte ich nicht lesen.');\n    const eintrag = {\n      id, datum: e.datum || undefined, bis: e.bis || undefined,\n      titel: text(e.titel), text: text(e.text), titel_ar: text(e.titel_ar), text_ar: text(e.text_ar),\n    };\n    if (start.bildBase64) {\n      dateien.push({ pfad: bildPfad, inhalt: start.bildBase64 });\n      eintrag.bild = bildPfad;\n    }\n    inhalte.neuigkeiten.push(eintrag);\n    // Abgelaufene Einträge aufräumen (älter als 30 Tage)\n    const grenze = new Date(jetzt.getTime() - 30 * 864e5).toISOString().slice(0, 10);\n    inhalte.neuigkeiten = inhalte.neuigkeiten.filter((n) => !n.bis || n.bis >= grenze);\n    commitText = `Neuigkeit: ${eintrag.titel}`;\n    break;\n  }\n  case 'gebetsplan_eintragen': {\n    const plan = e.gebetsplan;\n    if (!plan || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(plan.monat || '')) return nurAntwort('Ich konnte den Monat des Gebetsplans nicht erkennen. Für welchen Monat ist der Plan?');\n    const [jahr, monat] = plan.monat.split('-').map(Number);\n    const tageImMonat = new Date(jahr, monat, 0).getDate();\n    const tage = {};\n    const probleme = [];\n    for (const t of plan.tage || []) {\n      const zeiten = [t.fajr, t.shuruq, t.dhuhr, t.asr, t.maghrib, t.isha];\n      if (!Number.isInteger(t.tag) || t.tag < 1 || t.tag > tageImMonat) { probleme.push(`ungültiger Tag ${t.tag}`); continue; }\n      if (!zeiten.every(istZeit)) { probleme.push(`Tag ${t.tag}: Uhrzeit unlesbar`); continue; }\n      const m = zeiten.map(minuten);\n      if (!m.every((v, i) => i === 0 || v > m[i - 1])) { probleme.push(`Tag ${t.tag}: Reihenfolge der Zeiten stimmt nicht`); continue; }\n      tage[t.tag] = zeiten.map((z) => z.padStart(5, '0'));\n    }\n    const fehlend = [];\n    for (let d = 1; d <= tageImMonat; d++) if (!tage[d]) fehlend.push(d);\n    if (probleme.length || fehlend.length) {\n      return nurAntwort(\n        `⚠️ Der Gebetsplan ${plan.monat} wurde NICHT gespeichert.\\n` +\n        (probleme.length ? `Probleme: ${probleme.slice(0, 5).join('; ')}\\n` : '') +\n        (fehlend.length ? `Fehlende Tage: ${fehlend.join(', ')}\\n` : '') +\n        'Bitte ein schärferes Foto des ganzen Plans senden.'\n      );\n    }\n    inhalte.gebetsplan[plan.monat] = tage;\n    // Nur die letzten 3 Monate behalten\n    const monate = Object.keys(inhalte.gebetsplan).sort();\n    for (const alt of monate.slice(0, Math.max(0, monate.length - 3))) delete inhalte.gebetsplan[alt];\n    commitText = `Gebetsplan ${plan.monat}`;\n    break;\n  }\n  case 'eintrag_loeschen': {\n    const vorherAnzahl = inhalte.infoboard.length + inhalte.neuigkeiten.length;\n    inhalte.infoboard = inhalte.infoboard.filter((i) => i.id !== e.loeschen_id);\n    inhalte.neuigkeiten = inhalte.neuigkeiten.filter((n) => n.id !== e.loeschen_id);\n    if (inhalte.infoboard.length + inhalte.neuigkeiten.length === vorherAnzahl) return nurAntwort('Diesen Eintrag habe ich nicht gefunden. Welchen meinst du genau?');\n    commitText = `Eintrag gelöscht: ${e.loeschen_id}`;\n    break;\n  }\n  default:\n    return nurAntwort(e.antwort || 'Was genau soll ich auf der Webseite ändern?');\n}\n\nconst json = JSON.stringify(inhalte, null, 2) + '\\n';\ndateien.push({ pfad: 'assets/data/inhalte.json', inhalt: Buffer.from(json, 'utf8').toString('base64'), sha: vorher.sha });\n\nreturn dateien.map((d) => ({\n  json: {\n    aenderung: true,\n    chatId: start.chatId,\n    antwort: e.antwort,\n    pfad: d.pfad,\n    body: {\n      message: `Telegram-Bot (${start.absender}): ${commitText}`,\n      content: d.inhalt,\n      branch: 'main',\n      ...(d.sha ? { sha: d.sha } : {}),\n    },\n  },\n}));\n"
+      }
+    },
+    {
+      "id": "ad4c4fd3-4246-44ca-9765-0bea432555ab",
+      "name": "Etwas speichern?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "139e8a8f-6da6-47e6-9edd-b0d7007cf039",
+              "leftValue": "={{ $json.aenderung }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5a0e596d-a80f-4b11-b805-06bf8584f37a",
+      "name": "Auf GitHub speichern",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        200
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://api.github.com/repos/MohamedBelhedi/almadinakulturverein/contents/{{ $json.pfad }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "GitHub Token"
+        }
+      }
+    },
+    {
+      "id": "717a4920-7018-4c18-9fa2-8957cde586cb",
+      "name": "Ergebnis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Fasst die Upload-Ergebnisse zu einer Telegram-Antwort zusammen.\nconst info = $('Änderung anwenden').first().json;\nconst fehler = $input.all().filter((r) => ![200, 201].includes(r.json.statusCode));\nif (fehler.length) {\n  const code = fehler.map((f) => f.json.statusCode).join(', ');\n  const hinweis = fehler.some((f) => f.json.statusCode === 409)\n    ? 'Gleichzeitig wurde etwas anderes geändert – bitte die Nachricht einfach noch einmal senden.'\n    : 'Bitte später noch einmal versuchen oder den GitHub-Token prüfen.';\n  return [{ json: { chatId: info.chatId, antwort: `⚠️ Speichern fehlgeschlagen (HTTP ${code}). ${hinweis}` } }];\n}\nreturn [{ json: { chatId: info.chatId, antwort: `✅ ${info.antwort}\\nIn 1–2 Minuten auf der Webseite sichtbar.` } }];\n"
+      }
+    },
+    {
+      "id": "dc83208c-46aa-420b-a554-a061cc23a25a",
+      "name": "Antwort senden",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.antwort }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Zugriff prüfen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zugriff prüfen": {
+      "main": [
+        [
+          {
+            "node": "Inhalte laden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inhalte laden": {
+      "main": [
+        [
+          {
+            "node": "Anfrage bauen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anfrage bauen": {
+      "main": [
+        [
+          {
+            "node": "Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude": {
+      "main": [
+        [
+          {
+            "node": "Änderung anwenden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Änderung anwenden": {
+      "main": [
+        [
+          {
+            "node": "Etwas speichern?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Etwas speichern?": {
+      "main": [
+        [
+          {
+            "node": "Auf GitHub speichern",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Antwort senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auf GitHub speichern": {
+      "main": [
+        [
+          {
+            "node": "Ergebnis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ergebnis": {
+      "main": [
+        [
+          {
+            "node": "Antwort senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

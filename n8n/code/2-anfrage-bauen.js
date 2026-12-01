@@ -1,0 +1,93 @@
+// Baut die Anfrage an Claude: aktuelle Inhalte + Nachricht (+ Bild).
+const start = $('Zugriff prüfen').first().json;
+const datei = $input.first().json;
+const inhalte = JSON.parse(Buffer.from(datei.content, 'base64').toString('utf8'));
+inhalte.infoboard = inhalte.infoboard || [];
+inhalte.neuigkeiten = inhalte.neuigkeiten || [];
+inhalte.gebetsplan = inhalte.gebetsplan || {};
+
+const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }); // JJJJ-MM-TT
+
+const nullable = (schema) => ({ anyOf: [schema, { type: 'null' }] });
+const zeit = { type: 'string', description: 'Uhrzeit HH:MM (24 Stunden)' };
+const SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['aktion', 'antwort', 'titel', 'titel_ar', 'text', 'text_ar', 'datum', 'bis', 'loeschen_id', 'gebetsplan'],
+  properties: {
+    aktion: {
+      type: 'string',
+      enum: ['infoboard_hinzufuegen', 'neuigkeit_hinzufuegen', 'gebetsplan_eintragen', 'eintrag_loeschen', 'rueckfrage'],
+    },
+    antwort: { type: 'string', description: 'Kurze Antwort an den Absender auf Deutsch' },
+    titel: nullable({ type: 'string' }),
+    titel_ar: nullable({ type: 'string' }),
+    text: nullable({ type: 'string' }),
+    text_ar: nullable({ type: 'string' }),
+    datum: nullable({ type: 'string', description: 'JJJJ-MM-TT' }),
+    bis: nullable({ type: 'string', description: 'JJJJ-MM-TT' }),
+    loeschen_id: nullable({ type: 'string' }),
+    gebetsplan: nullable({
+      type: 'object',
+      additionalProperties: false,
+      required: ['monat', 'tage'],
+      properties: {
+        monat: { type: 'string', description: 'JJJJ-MM' },
+        tage: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['tag', 'fajr', 'shuruq', 'dhuhr', 'asr', 'maghrib', 'isha'],
+            properties: {
+              tag: { type: 'integer' },
+              fajr: zeit, shuruq: zeit, dhuhr: zeit, asr: zeit, maghrib: zeit, isha: zeit,
+            },
+          },
+        },
+      },
+    }),
+  },
+};
+
+const SYSTEM = `Du pflegst die Webseite des Al-Madina Kulturvereins e.V. in Minden (Moschee).
+Vorstandsmitglieder schicken dir per Telegram Nachrichten, oft mit Foto. Entscheide, welche Aktion gemeint ist, und fülle die Felder aus. Felder, die zur Aktion nicht passen, sind null.
+
+Aktionen:
+- infoboard_hinzufuegen: Ein Bild (Plakat, Foto, Ankündigung) soll ins InfoBoard-Karussell. Nur mit Bild möglich. "titel" = kurze Bildunterschrift.
+- neuigkeit_hinzufuegen: Eine Neuigkeit oder ein Termin (Veranstaltung, Kurs, Hinweis). "titel" und "text" auf Deutsch; "datum" = Datum des Termins bzw. heute bei allgemeinen Neuigkeiten; "bis" = letzter Tag, an dem der Eintrag angezeigt wird (bei Terminen der Termin selbst bzw. dessen letzter Tag, bei allgemeinen Hinweisen 30 Tage nach heute, wenn nichts anderes gesagt wird). Ein mitgeschicktes Bild wird automatisch angezeigt.
+- gebetsplan_eintragen: Das Bild ist ein monatlicher Gebetsplan. Lies JEDE Zeile ab und gib pro Tag fajr, shuruq, dhuhr, asr, maghrib, isha an. Achtung: Die Tabelle ist oft von rechts nach links aufgebaut (Datum rechts, Isha links) – ordne die Spalten anhand der Überschriften zu (Fajr/Morgn/فجر, Shrk/شروق, Mittag/ظهر, NMitg/عصر, Mgrb/مغرب, Isha/عشاء). Übernimm die Zeiten exakt wie gedruckt, auch wenn dir ein Wert falsch vorkommt; erwähne mögliche Tippfehler in "antwort". "monat" = Monat des Plans.
+- eintrag_loeschen: Ein vorhandener Eintrag soll entfernt werden. "loeschen_id" = id aus der Liste unten.
+- rueckfrage: Wenn unklar ist, was gemeint ist, oder Angaben fehlen (z. B. InfoBoard ohne Bild). Stelle in "antwort" eine kurze Rückfrage.
+
+Übersetze Titel und Text zusätzlich ins Arabische ("titel_ar", "text_ar"), sofern es sich um eine Neuigkeit oder einen InfoBoard-Titel handelt. Erfinde keine Details, die nicht in der Nachricht stehen.
+"antwort" beschreibt in einem Satz auf Deutsch, was gespeichert wird (oder die Rückfrage).`;
+
+const liste = [
+  ...inhalte.infoboard.map((i) => `InfoBoard | id=${i.id} | ${i.titel || ''}`),
+  ...inhalte.neuigkeiten.map((n) => `Neuigkeit | id=${n.id} | ${n.datum || ''} | ${n.titel}`),
+].join('\n') || '(keine)';
+
+const content = [];
+if (start.bildBase64) {
+  content.push({ type: 'image', source: { type: 'base64', media_type: start.bildTyp, data: start.bildBase64 } });
+}
+content.push({
+  type: 'text',
+  text:
+    `Heute ist ${heute}.\n\nVorhandene Einträge:\n${liste}\n\n` +
+    `Gebetsplan vorhanden für: ${Object.keys(inhalte.gebetsplan).join(', ') || '(keine)'}\n\n` +
+    `Nachricht von ${start.absender}${start.bildBase64 ? ' (mit Bild)' : ' (ohne Bild)'}:\n${start.text || '(kein Text)'}`,
+});
+
+const body = {
+  model: 'claude-opus-5-5',
+  max_tokens: 16000,
+  // Lehnt Claude aus Sicherheitsgründen ab, springt automatisch ein anderes Modell ein
+  fallbacks: 'default',
+  output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
+  system: SYSTEM,
+  messages: [{ role: 'user', content }],
+};
+
+return [{ json: { body, inhalte, sha: datei.sha } }];
