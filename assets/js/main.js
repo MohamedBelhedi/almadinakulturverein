@@ -127,15 +127,50 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Gebetszeiten (Aladhan API, pro Tag im sessionStorage zwischengespeichert) */
+  /* Gebetszeiten                                                       */
+  /*  1. Eigener Gebetsplan des Vereins (assets/js/gebetsplan.js)       */
+  /*  2. Sonst Aladhan-API mit angepassten Einstellungen (config.js),   */
+  /*     pro Tag im sessionStorage zwischengespeichert                  */
   /* ------------------------------------------------------------------ */
   const PRAYER_KEYS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
 
-  async function loadPrayerData(date) {
-    const { city = "Minden", country = "Germany", method = 1 } = config.prayer || {};
-    const day = isoDate(date);
-    const cacheKey = `prayer:${city}:${method}:${day}`;
+  /** "6:17" -> "06:17" */
+  const pad = (time) => time.padStart(5, "0");
 
+  /** Zeiten für einen Tag aus dem eigenen Gebetsplan lesen (oder null) */
+  function fromOwnPlan(date) {
+    const plan = window.GEBETSPLAN || {};
+    const monthKey = isoDate(date).slice(0, 7);
+    const text = plan[monthKey];
+    if (!text) return null;
+
+    for (const line of text.trim().split("\n")) {
+      const parts = line.trim().split(/\s+/);
+      if (Number(parts[0]) !== date.getDate()) continue;
+      const times = parts.slice(1);
+      if (times.length !== PRAYER_KEYS.length || !times.every((t) => /^\d{1,2}:\d{2}$/.test(t))) {
+        console.warn(`Gebetsplan ${monthKey}: Zeile für Tag ${parts[0]} ist unvollständig.`);
+        return null;
+      }
+      return Object.fromEntries(PRAYER_KEYS.map((key, i) => [key, pad(times[i])]));
+    }
+    return null;
+  }
+
+  async function fromApi(date) {
+    const p = config.prayer || {};
+    const day = isoDate(date);
+    const params = new URLSearchParams({
+      latitude: p.latitude ?? 52.2899,
+      longitude: p.longitude ?? 8.9165,
+      method: p.method ?? 99,
+      school: p.school ?? 0,
+      timezonestring: p.timezone || "Europe/Berlin",
+    });
+    if (p.methodSettings) params.set("methodSettings", p.methodSettings);
+    if (p.tune) params.set("tune", p.tune);
+
+    const cacheKey = `prayer:${params}:${day}`;
     try {
       const cached = sessionStorage.getItem(cacheKey);
       if (cached) return JSON.parse(cached);
@@ -144,22 +179,32 @@
     }
 
     const [y, m, d] = day.split("-");
-    const url =
-      `https://api.aladhan.com/v1/timingsByCity/${d}-${m}-${y}` +
-      `?city=${encodeURIComponent(city)}&country=${encodeURIComponent(country)}&method=${method}`;
-
-    const response = await fetch(url);
+    const response = await fetch(`https://api.aladhan.com/v1/timings/${d}-${m}-${y}?${params}`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const json = await response.json();
     if (json.code !== 200 || !json.data?.timings) throw new Error("Unerwartete Antwort");
 
-    const data = { timings: json.data.timings, hijri: json.data.date?.hijri };
+    const timings = Object.fromEntries(PRAYER_KEYS.map((key) => [key, cleanTime(json.data.timings[key])]));
     try {
-      sessionStorage.setItem(cacheKey, JSON.stringify(data));
+      sessionStorage.setItem(cacheKey, JSON.stringify(timings));
     } catch {
       /* ignorieren */
     }
-    return data;
+    return timings;
+  }
+
+  async function loadPrayerTimes(date) {
+    return fromOwnPlan(date) || (await fromApi(date));
+  }
+
+  /** Hijri-Datum direkt im Browser berechnen (Umm-al-Qura-Kalender) */
+  function hijriDate(date) {
+    try {
+      const locale = lang === "ar" ? "ar-u-ca-islamic-umalqura" : "de-DE-u-ca-islamic-umalqura";
+      return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).format(date);
+    } catch {
+      return "";
+    }
   }
 
   /** "05:43 (CET)" -> "05:43" */
@@ -192,7 +237,8 @@
     status.textContent = TEXT.loading;
 
     try {
-      const { timings, hijri } = await loadPrayerData(new Date());
+      const today = new Date();
+      const timings = await loadPrayerTimes(today);
 
       list.replaceChildren(
         ...PRAYER_KEYS.map((key) => {
@@ -203,18 +249,14 @@
           name.textContent = TEXT.prayers[key];
           const time = document.createElement("time");
           time.className = "time";
-          time.textContent = cleanTime(timings[key]);
+          time.textContent = timings[key];
           li.append(name, time);
           return li;
         })
       );
 
-      if (hijriEl && hijri) {
-        hijriEl.textContent =
-          lang === "ar"
-            ? ` · ${hijri.day} ${hijri.month?.ar} ${hijri.year} هـ`
-            : ` · ${hijri.day}. ${hijri.month?.en} ${hijri.year} AH`;
-      }
+      const hijri = hijriDate(today);
+      if (hijriEl && hijri) hijriEl.textContent = ` · ${hijri}`;
 
       highlightNext(list, status, timings);
       // Markierung jede Minute aktualisieren

@@ -7,8 +7,9 @@ Webserver (z. B. GitHub Pages) hochladen.
 
 ## Funktionen
 
-- **Gebetszeiten** für Minden (live über die [Aladhan-API](https://aladhan.com/prayer-times-api)),
-  inklusive Hijri-Datum und Markierung des nächsten Gebets
+- **Gebetszeiten** für Minden aus dem eigenen Gebetsplan des Vereins (`assets/js/gebetsplan.js`),
+  inklusive Hijri-Datum und Markierung des nächsten Gebets. Für Monate ohne Plan werden sie über die
+  [Aladhan-API](https://aladhan.com/prayer-times-api) berechnet, mit an den Plan angepassten Einstellungen.
 - **Unterricht & Noor Almadina Schule** – Anmeldung per E-Mail
 - **Spenden** über PayPal (optional mit IBAN zum Kopieren)
 - **Mitglieder-Login** mit Firebase Authentication und geschütztem Mitgliederbereich
@@ -31,6 +32,7 @@ routing/
 assets/
   css/style.css             Gemeinsames Stylesheet
   js/config.js              ⚙️ Einstellungen (Links, Spenden, Termine)
+  js/gebetsplan.js          🕌 Gebetsplan des Vereins (pro Monat)
   js/main.js                Navigation, Gebetszeiten, Dialoge, Karussell
   js/auth.js                Firebase-Login und Schutz des Mitgliederbereichs
   img/                      Bilder
@@ -47,6 +49,20 @@ Fast alles, was sich regelmäßig ändert, steht in **`assets/js/config.js`**:
 | `social`           | Facebook-, YouTube- und WhatsApp-Links (leer = ausgeblendet)      |
 | `donation`         | PayPal-Link und optional IBAN                                     |
 | `sistersOnlyDates` | Tage, an denen der Unterricht nur für Schwestern ist (`JJJJ-MM-TT`) |
+
+## Gebetsplan für einen neuen Monat eintragen
+
+In `assets/js/gebetsplan.js` einen neuen Block anlegen, eine Zeile pro Tag:
+
+```js
+  "2027-01": `
+     1  6:39  8:32  12:30  14:07  16:24  18:11
+     2  ...
+  `,
+```
+
+Spalten: Tag, Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha. Fehlt ein Monat, berechnet die Seite die
+Zeiten automatisch über die API (Abweichung zum Vereinsplan meist höchstens 1–2 Minuten).
 
 ## Lokal testen
 
