@@ -33,7 +33,7 @@ window.SITE_CONFIG = {
   },
 
   // Kontakt
-  email: "almadinakulturvereinev@gmail.com",
+  email: "info@almadinakulturverein.de",
 
   // Social-Media-Links. Leere Einträge werden auf der Seite automatisch ausgeblendet.
   social: {
