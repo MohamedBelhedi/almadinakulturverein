@@ -19,6 +19,13 @@
       "bild": "assets/img/almadina.jpg",
       "titel": "Moschee mit Minaretten",
       "titel_ar": "المسجد ومآذنه"
+    },
+    {
+      "id": "t20261204225422",
+      "bild": "assets/img/uploads/20261204225422.jpg",
+      "titel": "Eid 2026",
+      "titel_ar": "العيد 2026",
+      "stil": "plakat"
     }
   ],
   "neuigkeiten": [
