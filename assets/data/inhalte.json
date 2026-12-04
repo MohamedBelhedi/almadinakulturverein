@@ -21,7 +21,17 @@
       "titel_ar": "المسجد ومآذنه"
     }
   ],
-  "neuigkeiten": [],
+  "neuigkeiten": [
+    {
+      "id": "t20261204223535",
+      "datum": "2026-12-04",
+      "bis": "2027-01-03",
+      "titel": "Wöchentlicher Unterricht mit Sheikh Abu Zuher",
+      "text": "Jeden Mittwoch nach dem Maghrib-Gebet gibt es einen Unterricht mit Sheikh Abu Zuher.",
+      "titel_ar": "درس أسبوعي مع الشيخ أبو زهير",
+      "text_ar": "كل يوم أربعاء بعد صلاة المغرب يقام درس مع الشيخ أبو زهير."
+    }
+  ],
   "gebetsplan": {
     "2026-12": {
       "1": [
