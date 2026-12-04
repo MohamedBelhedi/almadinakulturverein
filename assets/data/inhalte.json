@@ -21,17 +21,7 @@
       "titel_ar": "المسجد ومآذنه"
     }
   ],
-  "neuigkeiten": [
-    {
-      "id": "t20261204222939",
-      "datum": "2026-12-04",
-      "bis": "2026-12-04",
-      "titel": "Test",
-      "text": "Test, bitte ignorieren.",
-      "titel_ar": "اختبار",
-      "text_ar": "اختبار، يرجى التجاهل."
-    }
-  ],
+  "neuigkeiten": [],
   "gebetsplan": {
     "2026-12": {
       "1": [
