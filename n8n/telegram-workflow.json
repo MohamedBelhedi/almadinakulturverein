@@ -256,9 +256,10 @@
       ],
       "parameters": {
         "chatId": "={{ $json.chatId }}",
-        "text": "={{ $json.antwort }}",
+        "text": "={{ $json.antwort.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
       "credentials": {

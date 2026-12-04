@@ -69,6 +69,18 @@ Kosten: Eine Nachricht kostet nur wenige Cent (Modell Claude Opus 5.5). Ein Gebe
 Dem Bot zum Beispiel schreiben: „Neuigkeit: Test, bitte ignorieren, nur heute anzeigen“.
 Er antwortet mit ✅, nach 1–2 Minuten steht der Eintrag auf der Webseite. Danach: „Lösche den Test-Eintrag“.
 
+## Fehlersuche
+
+In n8n unter **Executions** den letzten Durchlauf öffnen. Der fehlerhafte Knoten ist rot markiert.
+
+| Meldung des Bots / Fehler | Ursache | Lösung |
+|---|---|---|
+| „Claude ist gerade nicht erreichbar (authentication_error)“ | API-Schlüssel abgelehnt | Credential `Anthropic API Key`: Name genau `x-api-key`, Value nur der Schlüssel (ohne „Bearer“, ohne Leerzeichen). Schlüssel auf platform.claude.com prüfen. |
+| „… (billing_error)“ oder „credit balance“ | Kein Guthaben | Auf platform.claude.com unter Billing aufladen |
+| „Speichern fehlgeschlagen (HTTP 401/403/404)“ | GitHub-Token falsch oder abgelaufen | Credential `GitHub Token`: Value `Bearer github_pat_…`; Token-Rechte: nur dieses Repository, Contents: Read and write |
+| „Speichern fehlgeschlagen (HTTP 409)“ | Zwei Änderungen gleichzeitig | Nachricht einfach noch einmal senden |
+| Bot antwortet gar nicht | Workflow nicht veröffentlicht oder Telegram-ID nicht freigeschaltet | Oben rechts **Publish**; ID in „Zugriff prüfen“ prüfen |
+
 ## Sicherheit
 - Nachrichten von Personen, die nicht in `ERLAUBTE_IDS` stehen, werden ignoriert.
 - Der GitHub-Token darf nur Dateien in diesem einen Repository ändern.
