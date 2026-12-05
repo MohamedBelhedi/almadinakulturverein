@@ -10,7 +10,7 @@ Webserver (z. B. GitHub Pages) hochladen.
 - **Gebetszeiten** für Minden aus dem eigenen Gebetsplan des Vereins (`assets/data/inhalte.json`),
   inklusive Hijri-Datum und Markierung des nächsten Gebets. Für Monate ohne Plan werden sie über die
   [Aladhan-API](https://aladhan.com/prayer-times-api) berechnet, mit an den Plan angepassten Einstellungen.
-- **Unterricht & Noor Almadina Schule** – Anmeldung per E-Mail
+- **Unterricht** – Anmeldung per E-Mail; **Noor Almadina Schule** – Anmeldung über das Online-Formular (n8n)
 - **Spenden** über PayPal (optional mit IBAN zum Kopieren)
 - **Mitglieder-Login** mit Firebase Authentication und geschütztem Mitgliederbereich
   (vorerst ausgeblendet – die Seiten `routing/mitglieder.html` und `routing/almadinaprogramm.html`
