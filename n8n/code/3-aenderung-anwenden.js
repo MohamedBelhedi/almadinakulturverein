@@ -51,7 +51,7 @@ switch (e.aktion) {
     if (e.datum && !istDatum(e.datum)) return nurAntwort('Das Datum konnte ich nicht lesen. Bitte als Datum angeben, z. B. 14.12.2026.');
     if (e.bis && !istDatum(e.bis)) return nurAntwort('Das Enddatum konnte ich nicht lesen.');
     const eintrag = {
-      id, datum: e.datum || undefined, bis: e.bis || undefined,
+      id, termin: e.termin === true, datum: e.datum || undefined, bis: e.bis || undefined,
       titel: text(e.titel), text: text(e.text), titel_ar: text(e.titel_ar), text_ar: text(e.text_ar),
     };
     if (start.bildBase64) {

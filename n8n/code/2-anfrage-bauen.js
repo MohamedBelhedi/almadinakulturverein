@@ -13,7 +13,7 @@ const zeit = { type: 'string', description: 'Uhrzeit HH:MM (24 Stunden)' };
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['aktion', 'antwort', 'titel', 'titel_ar', 'text', 'text_ar', 'datum', 'bis', 'loeschen_id', 'gebetsplan'],
+  required: ['aktion', 'antwort', 'titel', 'titel_ar', 'text', 'text_ar', 'termin', 'datum', 'bis', 'loeschen_id', 'gebetsplan'],
   properties: {
     aktion: {
       type: 'string',
@@ -24,6 +24,7 @@ const SCHEMA = {
     titel_ar: nullable({ type: 'string' }),
     text: nullable({ type: 'string' }),
     text_ar: nullable({ type: 'string' }),
+    termin: nullable({ type: 'boolean', description: 'true = Veranstaltung an einem bestimmten Tag/Zeitraum, false = allgemeine Neuigkeit' }),
     datum: nullable({ type: 'string', description: 'JJJJ-MM-TT' }),
     bis: nullable({ type: 'string', description: 'JJJJ-MM-TT' }),
     loeschen_id: nullable({ type: 'string' }),
@@ -55,7 +56,10 @@ Vorstandsmitglieder schicken dir per Telegram Nachrichten, oft mit Foto. Entsche
 
 Aktionen:
 - infoboard_hinzufuegen: Ein Bild (Plakat, Foto, Ankündigung) soll ins InfoBoard-Karussell. Nur mit Bild möglich. "titel" = kurze Bildunterschrift.
-- neuigkeit_hinzufuegen: Eine Neuigkeit oder ein Termin (Veranstaltung, Kurs, Hinweis). "titel" und "text" auf Deutsch; "datum" = Datum des Termins bzw. heute bei allgemeinen Neuigkeiten; "bis" = letzter Tag, an dem der Eintrag angezeigt wird (bei Terminen der Termin selbst bzw. dessen letzter Tag, bei allgemeinen Hinweisen 30 Tage nach heute, wenn nichts anderes gesagt wird). Ein mitgeschicktes Bild wird automatisch angezeigt.
+- neuigkeit_hinzufuegen: Eine Neuigkeit oder ein Termin. "titel" und "text" auf Deutsch.
+  * Termin (termin = true): eine Veranstaltung an einem bestimmten Tag oder Zeitraum, z. B. Kermes am 14.12., Elternabend am 20.12., Seminar vom 3. bis 5.1. "datum" = erster Tag, "bis" = letzter Tag (bei eintägigen Terminen gleich "datum"). Das Datum wird auf der Webseite angezeigt.
+  * Allgemeine Neuigkeit (termin = false): Hinweise ohne festen Tag oder regelmäßige Angebote, z. B. "Wöchentlicher Unterricht", "Neue Öffnungszeiten", "Spendenaufruf". "datum" = heute, "bis" = letzter Tag der Anzeige (30 Tage nach heute, wenn nichts anderes gesagt wird). Auf der Webseite wird dann kein Datum angezeigt.
+  Ein mitgeschicktes Bild wird automatisch angezeigt.
 - gebetsplan_eintragen: Das Bild ist ein monatlicher Gebetsplan. Lies JEDE Zeile ab und gib pro Tag fajr, shuruq, dhuhr, asr, maghrib, isha an. Achtung: Die Tabelle ist oft von rechts nach links aufgebaut (Datum rechts, Isha links) – ordne die Spalten anhand der Überschriften zu (Fajr/Morgn/فجر, Shrk/شروق, Mittag/ظهر, NMitg/عصر, Mgrb/مغرب, Isha/عشاء). Übernimm die Zeiten exakt wie gedruckt, auch wenn dir ein Wert falsch vorkommt; erwähne mögliche Tippfehler in "antwort". "monat" = Monat des Plans.
 - eintrag_loeschen: Ein vorhandener Eintrag soll entfernt werden. "loeschen_id" = id aus der Liste unten.
 - rueckfrage: Wenn unklar ist, was gemeint ist, oder Angaben fehlen (z. B. InfoBoard ohne Bild). Stelle in "antwort" eine kurze Rückfrage.

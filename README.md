@@ -62,7 +62,8 @@ Am einfachsten über den **Telegram-Bot** (siehe [`n8n/README.md`](n8n/README.md
 - `infoboard`: Liste der Karussell-Folien: `bild` (Pfad unter `assets/img/`), `titel`, optional `titel_ar`
   und `stil` (`logo`, `plakat` oder leer für Fotos)
 - `neuigkeiten`: `titel`, `text`, optional `titel_ar`/`text_ar`, `datum` und `bis` (JJJJ-MM-TT; nach `bis`
-  wird der Eintrag nicht mehr angezeigt) sowie `bild`
+  wird der Eintrag nicht mehr angezeigt), `termin` (`true` = Veranstaltung, das Datum wird angezeigt;
+  `false` = allgemeine Neuigkeit ohne Datumsanzeige) sowie `bild`
 - `gebetsplan`: pro Monat (`"2027-01"`) und Tag (`"1"`) die Zeiten Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha
 
 Fehlt der Gebetsplan für einen Monat, berechnet die Seite die Zeiten automatisch über die API. Die

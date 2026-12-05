@@ -33,7 +33,6 @@
       nextPrayer: (name, time) => `Nächstes Gebet: ${name} um ${time} Uhr`,
       allDone: "Alle Gebete für heute sind vorbei.",
       copied: "Kopiert ✓",
-      until: "bis",
     },
     ar: {
       locale: "ar",
@@ -51,7 +50,6 @@
       nextPrayer: (name, time) => `الصلاة القادمة: ${name} الساعة ${time}`,
       allDone: "انتهت جميع صلوات اليوم.",
       copied: "تم النسخ ✓",
-      until: "حتى",
     },
   }[lang];
 
@@ -387,17 +385,34 @@
     const list = $("#news-list");
     if (!section || !list) return;
 
+    // Ältere Einträge ohne "termin": nur eintägige (datum = bis) gelten als Termin
+    const isEvent = (n) => (typeof n.termin === "boolean" ? n.termin : Boolean(n.datum && n.bis === n.datum));
     const today = isoDate(new Date());
     const items = (content?.neuigkeiten || [])
       .filter((n) => n && n.titel && (!n.bis || n.bis >= today))
-      .sort((a, b) => String(b.datum || "").localeCompare(String(a.datum || "")));
+      .sort((a, b) => {
+        const ea = isEvent(a), eb = isEvent(b);
+        if (ea !== eb) return ea ? -1 : 1; // Termine vor allgemeinen Neuigkeiten
+        const cmp = String(a.datum || "").localeCompare(String(b.datum || ""));
+        return ea ? cmp : -cmp; // Termine: nächster zuerst; Neuigkeiten: neueste zuerst
+      });
     section.hidden = items.length === 0;
     if (items.length === 0) return;
 
-    const fmt = new Intl.DateTimeFormat(TEXT.locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-    const formatDate = (iso) => {
-      const d = /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? new Date(`${iso}T12:00:00`) : null;
-      return d ? fmt.format(d) : "";
+    // Datum nur bei Terminen anzeigen, kurz: "Sa., 14. Dez." bzw. "Mo., 14. – Mi., 16. Dez."
+    // "bis" ohne Termin ist nur das Ablaufdatum (wie lange der Eintrag sichtbar ist) und wird nicht angezeigt.
+    const parse = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? new Date(`${iso}T12:00:00`) : null);
+    const thisYear = new Date().getFullYear();
+    const formatEvent = (n) => {
+      const from = parse(n.datum);
+      if (!from) return "";
+      const to = parse(n.bis);
+      const multiDay = to && to > from;
+      const opts = { weekday: "short", day: "numeric", month: "short" };
+      if (from.getFullYear() !== thisYear || (multiDay && to.getFullYear() !== thisYear)) opts.year = "numeric";
+      const fmt = new Intl.DateTimeFormat(TEXT.locale, opts);
+      if (!multiDay) return fmt.format(from);
+      return typeof fmt.formatRange === "function" ? fmt.formatRange(from, to) : `${fmt.format(from)} – ${fmt.format(to)}`;
     };
 
     list.replaceChildren(
@@ -413,12 +428,12 @@
           img.className = "news-image";
           card.append(img);
         }
-        const date = formatDate(n.datum);
+        const date = isEvent(n) ? formatEvent(n) : "";
         if (date) {
           const time = document.createElement("time");
           time.className = "news-date";
           time.dateTime = n.datum;
-          time.textContent = n.bis && n.bis !== n.datum ? `${date} ${TEXT.until} ${formatDate(n.bis)}` : date;
+          time.textContent = date;
           card.append(time);
         }
         const h3 = document.createElement("h3");
