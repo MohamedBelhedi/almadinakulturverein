@@ -1471,3 +1471,17 @@ select:user-invalid {
 .ramadan-card.is-eid .ramadan-title {
   font-size: 1.6rem;
 }
+
+.ramadan-preview {
+  position: absolute !important;
+  top: 0.75rem;
+  inset-inline-end: 0.9rem;
+  margin: 0;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.18);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
