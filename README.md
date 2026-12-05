@@ -19,6 +19,9 @@ Webserver (z. B. GitHub Pages) hochladen.
 - **InfoBoard und Neuigkeiten & Termine** aus `assets/data/inhalte.json`; abgelaufene Termine verschwinden automatisch
 - **Pflege per Telegram:** Über einen n8n-Workflow lassen sich Bilder, Termine und Gebetspläne per Telegram-Nachricht eintragen, siehe [`n8n/README.md`](n8n/README.md)
 - **Arabische Version** mit Rechts-nach-links-Layout
+- **Als App installierbar (PWA):** `manifest.webmanifest` und Service Worker `sw.js`. Auf Android erscheint im Footer
+  „App installieren“, auf dem iPhone ein Hinweis („Teilen → Zum Home-Bildschirm“). Bereits besuchte Seiten funktionieren
+  auch offline. Nach größeren Änderungen an `sw.js` die Versionsnummer `CACHE` erhöhen.
 - Responsiv (Handy, Tablet, Desktop), barrierearm, ohne Google Fonts oder andere Tracker-CDNs
 
 ## Projektstruktur
