@@ -1493,3 +1493,35 @@ select:user-invalid {
 .ramadan-card.is-countdown .ramadan-count {
   font-size: clamp(1.8rem, 6vw, 2.4rem);
 }
+
+/* Countdown bis Ramadan: vier beschriftete Felder */
+.cd-grid {
+  display: flex;
+  justify-content: center;
+  gap: clamp(0.5rem, 2vw, 1rem);
+  margin: 0.4rem 0 0.9rem;
+}
+
+.cd-unit {
+  min-width: clamp(64px, 16vw, 92px);
+  padding: 0.6rem 0.4rem 0.5rem;
+  border-radius: var(--radius);
+  background: rgb(255 255 255 / 0.1);
+  border: 1px solid rgb(232 207 122 / 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cd-num {
+  font-size: clamp(1.8rem, 6vw, 2.6rem);
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--gold-300);
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-label {
+  font-size: 0.85rem;
+  opacity: 0.85;
+}

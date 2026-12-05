@@ -49,7 +49,8 @@
         zakat: (b) => `Zakat al-Fitr: ${b} pro Person – bitte vor dem Eid-Gebet entrichten.`,
         donate: "Jetzt spenden",
         until: (n) => (n === 1 ? "Noch 1 Tag bis Ramadan" : `Noch ${n} Tage bis Ramadan`),
-        hours: "Std.",
+        countdownTitle: "Countdown bis Ramadan",
+        units: ["Tage", "Std.", "Min.", "Sek."],
         expected: (d) => `Voraussichtlicher Beginn: ${d} (nach Mondsichtung)`,
       },
     },
@@ -86,7 +87,8 @@
         donate: "تبرع الآن",
         until: (n) =>
           n === 1 ? "باقي يوم واحد على رمضان" : n === 2 ? "باقي يومان على رمضان" : n <= 10 ? `باقي ${n} أيام على رمضان` : `باقي ${n} يومًا على رمضان`,
-        hours: "ساعة",
+        countdownTitle: "العد التنازلي لشهر رمضان",
+        units: ["يوم", "ساعة", "دقيقة", "ثانية"],
         expected: (d) => `البداية المتوقعة: ${d} (حسب رؤية الهلال)`,
       },
     },
@@ -612,11 +614,16 @@
     card.className = "ramadan-card is-countdown";
     card.id = "ramadan";
     const dateText = new Intl.DateTimeFormat(TEXT.locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(start);
+    const unit = (key, label) =>
+      `<div class="cd-unit"><span class="cd-num" data-cd="${key}">00</span><span class="cd-label">${label}</span></div>`;
     card.innerHTML = `
       <p class="ramadan-head"><span class="ramadan-moon" aria-hidden="true">🌙</span> <strong class="ramadan-title"></strong></p>
-      <p class="ramadan-count"></p>
+      <div class="cd-grid" role="timer" aria-live="off">
+        ${unit("d", R.units[0])}${unit("h", R.units[1])}${unit("m", R.units[2])}${unit("s", R.units[3])}
+      </div>
       <p class="ramadan-sub"></p>`;
     anchor.before(card);
+    $(".ramadan-title", card).textContent = R.countdownTitle;
     $(".ramadan-sub", card).textContent = R.expected(dateText);
 
     const target = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 0, 0, 0);
@@ -624,8 +631,12 @@
       const ms = Math.max(0, target - new Date());
       const t = Math.floor(ms / 1000);
       const d = Math.floor(t / 86400), h = Math.floor((t % 86400) / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
-      $(".ramadan-title", card).textContent = R.until(d);
-      $(".ramadan-count", card).textContent = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")} ${R.hours}`;
+      const set = (k, v, pad = true) => ($(`[data-cd="${k}"]`, card).textContent = pad ? String(v).padStart(2, "0") : String(v));
+      set("d", d, false);
+      set("h", h);
+      set("m", m);
+      set("s", sec);
+      $(".cd-grid", card).setAttribute("aria-label", R.until(d));
     };
     tick();
     setInterval(tick, 1000);
