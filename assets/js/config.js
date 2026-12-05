@@ -39,8 +39,17 @@ window.SITE_CONFIG = {
   social: {
     facebook: "",
     youtube: "",
-    // z. B. "https://wa.me/4915112345678"
+    // wird automatisch aus "whatsapp.nummer" unten gebildet
     whatsapp: "",
+  },
+
+  // WhatsApp-Kontakt zum Vorstand (schwebender Button unten auf jeder Seite).
+  // Nummer im internationalen Format ohne +, Leerzeichen und führende 0
+  // (0176 62454588 -> 4917662454588). Leer lassen = Button ausgeblendet.
+  whatsapp: {
+    nummer: "4917662454588",
+    text_de: "As-salamu alaikum, ich habe eine Frage an den Vorstand:",
+    text_ar: "السلام عليكم، لدي سؤال لإدارة الجمعية:",
   },
 
   // Spenden
