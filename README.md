@@ -54,7 +54,7 @@ Fast alles, was sich regelmäßig ändert, steht in **`assets/js/config.js`**:
 | `email`            | Kontaktadresse (Footer, Anmelde-Buttons, Impressum)               |
 | `social`           | Facebook-, YouTube- und WhatsApp-Links (leer = ausgeblendet)      |
 | `donation`         | PayPal-Link und optional IBAN                                     |
-| `ramadan`          | Erster/letzter Fastentag (leer = automatisch nach Umm al-Qura) und Betrag für Zakat al-Fitr |
+| `ramadan`          | Erster/letzter Fastentag (leer = automatisch nach Umm al-Qura), Betrag für Zakat al-Fitr, ab wie vielen Tagen vorher der Countdown erscheint (`countdownTage`) |
 | `jumua`            | Uhrzeit des Freitagsgebets und bis wann sie gilt (`gueltigBis`, JJJJ-MM-TT) |
 | `sistersOnlyDates` | Tage, an denen der Unterricht nur für Schwestern ist (`JJJJ-MM-TT`) |
 

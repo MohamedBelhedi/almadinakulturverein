@@ -1485,3 +1485,11 @@ select:user-invalid {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+
+.ramadan-card.is-countdown .ramadan-title {
+  font-size: clamp(1.3rem, 4vw, 1.6rem);
+}
+
+.ramadan-card.is-countdown .ramadan-count {
+  font-size: clamp(1.8rem, 6vw, 2.4rem);
+}

@@ -40,6 +40,8 @@ window.SITE_CONFIG = {
     ende: "",
     // Betrag pro Person, z. B. "10 €". Leer = Hinweis ausgeblendet.
     zakatAlFitr: "",
+    // Countdown "Noch X Tage bis Ramadan" so viele Tage vor Beginn anzeigen (0 = aus)
+    countdownTage: 90,
   },
 
   // Kontakt

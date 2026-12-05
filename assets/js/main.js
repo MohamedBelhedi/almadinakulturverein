@@ -48,6 +48,9 @@
         eidText: "Wir wünschen allen ein gesegnetes Fest.",
         zakat: (b) => `Zakat al-Fitr: ${b} pro Person – bitte vor dem Eid-Gebet entrichten.`,
         donate: "Jetzt spenden",
+        until: (n) => (n === 1 ? "Noch 1 Tag bis Ramadan" : `Noch ${n} Tage bis Ramadan`),
+        hours: "Std.",
+        expected: (d) => `Voraussichtlicher Beginn: ${d} (nach Mondsichtung)`,
       },
     },
     ar: {
@@ -81,6 +84,10 @@
         eidText: "تقبل الله منا ومنكم.",
         zakat: (b) => `زكاة الفطر: ${b} عن كل شخص – قبل صلاة العيد.`,
         donate: "تبرع الآن",
+        until: (n) =>
+          n === 1 ? "باقي يوم واحد على رمضان" : n === 2 ? "باقي يومان على رمضان" : n <= 10 ? `باقي ${n} أيام على رمضان` : `باقي ${n} يومًا على رمضان`,
+        hours: "ساعة",
+        expected: (d) => `البداية المتوقعة: ${d} (حسب رؤية الهلال)`,
       },
     },
   }[lang];
@@ -577,6 +584,53 @@
     return { start: s, end: e };
   }
 
+  /** Nächster erster Fastentag ab heute (aus config.js oder automatisch), höchstens maxDays voraus */
+  function nextRamadanStart(date, maxDays) {
+    const cfg = config.ramadan || {};
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cfg.start || "")) {
+      const s = new Date(`${cfg.start}T12:00:00`);
+      if (dayDiff(date, s) >= 0) return s;
+    }
+    for (let i = 0; i <= maxDays; i++) {
+      const d = addDays(date, i), h = hijriParts(d);
+      if (h && h.month === 9 && h.day === 1) return d;
+    }
+    return null;
+  }
+
+  /** Vorlauf: "Noch X Tage bis Ramadan" mit Live-Countdown */
+  function renderRamadanCountdown(anchor, today) {
+    const R = TEXT.ramadan;
+    const maxDays = Number((config.ramadan || {}).countdownTage ?? 90);
+    if (!maxDays) return;
+    const start = nextRamadanStart(today, maxDays);
+    if (!start) return;
+    const days = dayDiff(today, start);
+    if (days < 2 || days > maxDays) return; // 1 Tag vorher übernimmt der Vorabend-Hinweis
+
+    const card = document.createElement("section");
+    card.className = "ramadan-card is-countdown";
+    card.id = "ramadan";
+    const dateText = new Intl.DateTimeFormat(TEXT.locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(start);
+    card.innerHTML = `
+      <p class="ramadan-head"><span class="ramadan-moon" aria-hidden="true">🌙</span> <strong class="ramadan-title"></strong></p>
+      <p class="ramadan-count"></p>
+      <p class="ramadan-sub"></p>`;
+    anchor.before(card);
+    $(".ramadan-sub", card).textContent = R.expected(dateText);
+
+    const target = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 0, 0, 0);
+    const tick = () => {
+      const ms = Math.max(0, target - new Date());
+      const t = Math.floor(ms / 1000);
+      const d = Math.floor(t / 86400), h = Math.floor((t % 86400) / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
+      $(".ramadan-title", card).textContent = R.until(d);
+      $(".ramadan-count", card).textContent = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")} ${R.hours}`;
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+
   async function initRamadan(content) {
     const anchor = $("#gebetszeiten");
     if (!anchor) return;
@@ -586,7 +640,7 @@
     // Vorschau: ?vorschau=ramadan zeigt das Banner jederzeit mit den echten heutigen Zeiten (als 3. Fastentag)
     const preview = new URLSearchParams(location.search).get("vorschau") === "ramadan";
     const range = preview ? { start: addDays(today, -2), end: addDays(today, 27) } : ramadanRange(today);
-    if (!range) return;
+    if (!range) return renderRamadanCountdown(anchor, today);
 
     const dayNo = dayDiff(range.start, today) + 1; // 1 = erster Fastentag
     const total = dayDiff(range.start, range.end) + 1;
@@ -594,7 +648,7 @@
     const isEve = dayNo === 0;
     const inRamadan = dayNo >= 1 && dayNo <= total;
     const isEid = eidDay >= 1 && eidDay <= 3;
-    if (!isEve && !inRamadan && !isEid) return;
+    if (!isEve && !inRamadan && !isEid) return renderRamadanCountdown(anchor, today);
 
     let todayTimes, tomorrowTimes;
     try {
