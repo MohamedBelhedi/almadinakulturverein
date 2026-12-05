@@ -1310,3 +1310,62 @@ select:user-invalid {
   color: rgb(255 255 255 / 0.85);
   margin: 0;
 }
+
+/* --------------------------------------------------------------------------
+   Schwebender WhatsApp-Button (Kontakt zum Vorstand)
+   -------------------------------------------------------------------------- */
+
+.wa-float {
+  position: fixed;
+  z-index: 90;
+  inset-inline-end: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.75rem 1.1rem 0.75rem 0.9rem;
+  border-radius: 999px;
+  background: #25d366;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.wa-float:hover,
+.wa-float:focus-visible {
+  background: #1ebe5b;
+  color: #fff;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.3);
+}
+
+.wa-float svg {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+/* Auf dem Handy nur das runde Symbol, damit nichts verdeckt wird */
+@media (max-width: 600px) {
+  .wa-float {
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .wa-float-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  /* Platz unter dem Footer, damit der Button den Text nicht überdeckt */
+  .site-footer {
+    padding-bottom: 5.5rem;
+  }
+}
