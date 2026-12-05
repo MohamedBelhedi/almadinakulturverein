@@ -1296,3 +1296,17 @@ select:user-invalid {
     font-size: 2.2rem;
   }
 }
+
+/* App-Installation (PWA) im Footer */
+.install-app {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.install-app .small {
+  color: rgb(255 255 255 / 0.85);
+  margin: 0;
+}

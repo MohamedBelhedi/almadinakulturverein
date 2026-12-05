@@ -507,6 +507,49 @@
     });
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Als App installierbar (PWA): Service Worker + Installations-Button */
+  /* ------------------------------------------------------------------ */
+  let installPrompt = null;
+  window.addEventListener("beforeinstallprompt", (event) => {
+    // Android/Chrome/Edge: eigenen Button statt der Browser-Leiste anzeigen
+    event.preventDefault();
+    installPrompt = event;
+    const box = $("[data-install]");
+    const btn = $("[data-install-btn]");
+    if (box && btn) {
+      box.hidden = false;
+      btn.hidden = false;
+    }
+  });
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    const box = $("[data-install]");
+    if (box) box.hidden = true;
+  });
+
+  function initApp() {
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname))) {
+      navigator.serviceWorker.register(siteUrl("sw.js")).catch((error) => console.warn("Service Worker:", error));
+    }
+    const box = $("[data-install]");
+    if (!box) return;
+    $("[data-install-btn]", box)?.addEventListener("click", async () => {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      await installPrompt.userChoice.catch(() => null);
+      installPrompt = null;
+      box.hidden = true;
+    });
+    // iPhone/iPad (Safari kennt keinen Installations-Dialog): Hinweis anzeigen
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (isIos && !standalone) {
+      box.hidden = false;
+      $("[data-install-ios]", box).hidden = false;
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", async () => {
     initNav();
     initConfigBindings();
@@ -514,6 +557,7 @@
     initSistersNotice();
     initJumua();
     initDialogs();
+    initApp();
 
     const content = await loadContent();
     renderInfoboard(content);
