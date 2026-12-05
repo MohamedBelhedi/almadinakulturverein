@@ -32,6 +32,16 @@ window.SITE_CONFIG = {
     gueltigBis: "2027-03-27",
   },
 
+  // Ramadan: Banner mit Countdown bis Fastenbeginn (Fajr) bzw. Iftar (Maghrib).
+  // Leer = automatisch nach dem Umm-al-Qura-Kalender (Ramadan 1448: 8.2.–8.3.2027).
+  // Weicht der Beginn wegen der Mondsichtung ab, hier eintragen (JJJJ-MM-TT, erster und letzter Fastentag).
+  ramadan: {
+    start: "",
+    ende: "",
+    // Betrag pro Person, z. B. "10 €". Leer = Hinweis ausgeblendet.
+    zakatAlFitr: "",
+  },
+
   // Kontakt
   email: "info@almadinakulturverein.de",
 

@@ -33,6 +33,22 @@
       nextPrayer: (name, time) => `Nächstes Gebet: ${name} um ${time} Uhr`,
       allDone: "Alle Gebete für heute sind vorbei.",
       copied: "Kopiert ✓",
+      ramadan: {
+        title: "Ramadan Mubarak",
+        day: (d, n) => `Tag ${d} von ${n}`,
+        fastStart: "Fastenbeginn in",
+        iftar: "Iftar in",
+        atFajr: (t) => `Fajr um ${t} Uhr`,
+        atMaghrib: (t) => `Maghrib um ${t} Uhr`,
+        tomorrow: (t) => `Fastenbeginn morgen um ${t} Uhr (Fajr)`,
+        lastDone: "Der letzte Fastentag ist geschafft – Eid Mubarak!",
+        eve: "Morgen beginnt der Ramadan",
+        eveTime: (t) => `Fastenbeginn um ${t} Uhr (Fajr)`,
+        eid: "Eid Mubarak! 🎉",
+        eidText: "Wir wünschen allen ein gesegnetes Fest.",
+        zakat: (b) => `Zakat al-Fitr: ${b} pro Person – bitte vor dem Eid-Gebet entrichten.`,
+        donate: "Jetzt spenden",
+      },
     },
     ar: {
       locale: "ar",
@@ -50,6 +66,22 @@
       nextPrayer: (name, time) => `الصلاة القادمة: ${name} الساعة ${time}`,
       allDone: "انتهت جميع صلوات اليوم.",
       copied: "تم النسخ ✓",
+      ramadan: {
+        title: "رمضان مبارك",
+        day: (d, n) => `اليوم ${d} من ${n}`,
+        fastStart: "بداية الصيام بعد",
+        iftar: "الإفطار بعد",
+        atFajr: (t) => `الفجر الساعة ${t}`,
+        atMaghrib: (t) => `المغرب الساعة ${t}`,
+        tomorrow: (t) => `بداية الصيام غدًا الساعة ${t} (الفجر)`,
+        lastDone: "أتممنا آخر يوم صيام – عيد مبارك!",
+        eve: "غدًا يبدأ شهر رمضان",
+        eveTime: (t) => `بداية الصيام الساعة ${t} (الفجر)`,
+        eid: "عيد مبارك! 🎉",
+        eidText: "تقبل الله منا ومنكم.",
+        zakat: (b) => `زكاة الفطر: ${b} عن كل شخص – قبل صلاة العيد.`,
+        donate: "تبرع الآن",
+      },
     },
   }[lang];
 
@@ -511,6 +543,138 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Ramadan: Countdown bis Fastenbeginn (Fajr) bzw. Iftar (Maghrib)    */
+  /* ------------------------------------------------------------------ */
+  const addDays = (date, n) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + n, 12);
+  const dayDiff = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
+
+  /** Hijri-Monat und -Tag nach Umm al-Qura (oder null, wenn der Browser das nicht kann) */
+  function hijriParts(date) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "numeric" }).formatToParts(date);
+      const get = (t) => Number(parts.find((p) => p.type === t)?.value);
+      return { month: get("month"), day: get("day") };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Erster und letzter Fastentag (aus config.js oder automatisch) für das Datum, oder null */
+  function ramadanRange(date) {
+    const cfg = config.ramadan || {};
+    const parse = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? new Date(`${iso}T12:00:00`) : null);
+    const start = parse(cfg.start), end = parse(cfg.ende);
+    if (start && end) return { start, end };
+    // automatisch: Ramadan = 9. Monat; Anfang suchen (bis 40 Tage zurück für Eid, 2 Tage voraus für den Vorabend)
+    let s = null;
+    for (let i = -40; i <= 2 && !s; i++) {
+      const d = addDays(date, i), h = hijriParts(d);
+      if (h && h.month === 9 && h.day === 1) s = d;
+    }
+    if (!s) return null;
+    let e = s;
+    while (hijriParts(addDays(e, 1))?.month === 9) e = addDays(e, 1);
+    return { start: s, end: e };
+  }
+
+  async function initRamadan(content) {
+    const anchor = $("#gebetszeiten");
+    if (!anchor) return;
+    const R = TEXT.ramadan;
+    const now = new Date();
+    const today = addDays(now, 0);
+    const range = ramadanRange(today);
+    if (!range) return;
+
+    const dayNo = dayDiff(range.start, today) + 1; // 1 = erster Fastentag
+    const total = dayDiff(range.start, range.end) + 1;
+    const eidDay = dayDiff(range.end, today); // 1..3 = Eid-Tage
+    const isEve = dayNo === 0;
+    const inRamadan = dayNo >= 1 && dayNo <= total;
+    const isEid = eidDay >= 1 && eidDay <= 3;
+    if (!isEve && !inRamadan && !isEid) return;
+
+    let todayTimes, tomorrowTimes;
+    try {
+      [todayTimes, tomorrowTimes] = await Promise.all([loadPrayerTimes(today, content), loadPrayerTimes(addDays(today, 1), content)]);
+    } catch (error) {
+      console.warn("Ramadan:", error);
+      if (!isEid) return;
+    }
+
+    const card = document.createElement("section");
+    card.className = "ramadan-card";
+    card.id = "ramadan";
+    card.setAttribute("aria-live", "polite");
+    card.innerHTML = `
+      <p class="ramadan-head"><span class="ramadan-moon" aria-hidden="true">🌙</span> <strong class="ramadan-title"></strong> <span class="ramadan-day"></span></p>
+      <p class="ramadan-label"></p>
+      <p class="ramadan-count"></p>
+      <p class="ramadan-sub"></p>
+      <p class="ramadan-zakat" hidden><span></span> <button type="button" class="btn btn-gold">${R.donate}</button></p>`;
+    anchor.before(card);
+    const $c = (sel) => $(sel, card);
+
+    if (isEid) {
+      $c(".ramadan-moon").textContent = "🌙";
+      $c(".ramadan-title").textContent = R.eid;
+      $c(".ramadan-label").textContent = R.eidText;
+      card.classList.add("is-eid");
+    } else {
+      $c(".ramadan-title").textContent = isEve ? R.eve : R.title;
+      if (inRamadan) $c(".ramadan-day").textContent = `· ${R.day(dayNo, total)}`;
+    }
+
+    // Zakat al-Fitr (nur im Ramadan, wenn ein Betrag eingetragen ist)
+    const zakat = (config.ramadan || {}).zakatAlFitr;
+    if (zakat && inRamadan) {
+      const z = $c(".ramadan-zakat");
+      z.hidden = false;
+      $("span", z).textContent = R.zakat(zakat);
+      $("button", z).addEventListener("click", () => document.getElementById("donate-dialog")?.showModal());
+    }
+    if (isEid) return;
+
+    const at = (hhmm, base) => {
+      const [h, m] = hhmm.split(":").map(Number);
+      return new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m);
+    };
+    const fmt = (ms) => {
+      const t = Math.max(0, Math.floor(ms / 1000));
+      const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+      return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    };
+
+    const tick = () => {
+      const n = new Date();
+      const fajr = at(todayTimes.Fajr, today), maghrib = at(todayTimes.Maghrib, today);
+      const label = $c(".ramadan-label"), count = $c(".ramadan-count"), sub = $c(".ramadan-sub");
+      if (isEve) {
+        // Vorabend: Hinweis auf morgen
+        label.textContent = R.eveTime(tomorrowTimes.Fajr);
+        count.textContent = "";
+        sub.textContent = "";
+      } else if (n < fajr) {
+        label.textContent = R.fastStart;
+        count.textContent = fmt(fajr - n);
+        sub.textContent = R.atFajr(todayTimes.Fajr);
+      } else if (n < maghrib) {
+        label.textContent = R.iftar;
+        count.textContent = fmt(maghrib - n);
+        sub.textContent = R.atMaghrib(todayTimes.Maghrib);
+      } else {
+        label.textContent = dayNo >= total ? R.lastDone : R.tomorrow(tomorrowTimes.Fajr);
+        count.textContent = "";
+        sub.textContent = "";
+      }
+      count.hidden = !count.textContent;
+      sub.hidden = !sub.textContent;
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+
+  /* ------------------------------------------------------------------ */
   /* WhatsApp-Kontakt zum Vorstand                                      */
   /* ------------------------------------------------------------------ */
   function whatsappUrl() {
@@ -595,5 +759,6 @@
     initCarousels();
     renderNews(content);
     initPrayerTimes(content);
+    initRamadan(content);
   });
 })();
