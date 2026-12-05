@@ -583,7 +583,9 @@
     const R = TEXT.ramadan;
     const now = new Date();
     const today = addDays(now, 0);
-    const range = ramadanRange(today);
+    // Vorschau: ?vorschau=ramadan zeigt das Banner jederzeit mit den echten heutigen Zeiten (als 3. Fastentag)
+    const preview = new URLSearchParams(location.search).get("vorschau") === "ramadan";
+    const range = preview ? { start: addDays(today, -2), end: addDays(today, 27) } : ramadanRange(today);
     if (!range) return;
 
     const dayNo = dayDiff(range.start, today) + 1; // 1 = erster Fastentag
@@ -614,6 +616,12 @@
       <p class="ramadan-zakat" hidden><span></span> <button type="button" class="btn btn-gold">${R.donate}</button></p>`;
     anchor.before(card);
     const $c = (sel) => $(sel, card);
+    if (preview) {
+      const tag = document.createElement("p");
+      tag.className = "ramadan-preview";
+      tag.textContent = lang === "ar" ? "معاينة" : "Vorschau";
+      card.prepend(tag);
+    }
 
     if (isEid) {
       $c(".ramadan-moon").textContent = "🌙";
