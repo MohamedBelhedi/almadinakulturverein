@@ -1525,3 +1525,25 @@ select:user-invalid {
   font-size: 0.85rem;
   opacity: 0.85;
 }
+
+/* Neuigkeit mit Porträtfoto (z. B. Lehrer): rundes Bild neben der Überschrift */
+.news-person {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.news-person h3 {
+  margin: 0;
+}
+
+.news-avatar {
+  width: 80px;
+  height: 80px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid var(--gold-500);
+  box-shadow: var(--shadow-sm);
+}

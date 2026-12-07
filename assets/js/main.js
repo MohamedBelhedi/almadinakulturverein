@@ -464,7 +464,24 @@
         const card = document.createElement("article");
         card.className = "card news-card";
         const image = safeImage(n.bild);
-        if (image) {
+        const title = (lang === "ar" && n.titel_ar) || n.titel;
+        // Porträt (z. B. Foto eines Lehrers): rundes Bild neben der Überschrift statt großem Bild oben
+        const portrait = image && n.bildstil === "portrait";
+        let head = card;
+        if (portrait) {
+          const row = document.createElement("div");
+          row.className = "news-person";
+          const img = document.createElement("img");
+          img.src = image;
+          img.alt = title;
+          img.loading = "lazy";
+          img.width = 80;
+          img.height = 80;
+          img.className = "news-avatar";
+          head = document.createElement("div");
+          row.append(img, head);
+          card.append(row);
+        } else if (image) {
           const img = document.createElement("img");
           img.src = image;
           img.alt = "";
@@ -478,11 +495,11 @@
           time.className = "news-date";
           time.dateTime = n.datum;
           time.textContent = date;
-          card.append(time);
+          head.append(time);
         }
         const h3 = document.createElement("h3");
-        h3.textContent = (lang === "ar" && n.titel_ar) || n.titel;
-        card.append(h3);
+        h3.textContent = title;
+        head.append(h3);
         const text = (lang === "ar" && n.text_ar) || n.text;
         if (text) {
           const p = document.createElement("p");

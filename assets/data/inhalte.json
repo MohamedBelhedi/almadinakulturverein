@@ -32,11 +32,13 @@
     {
       "id": "t20261205143617",
       "datum": "2026-12-05",
-      "bis": "2027-01-04",
       "titel": "Wöchentlicher Unterricht mit Abu Zuher",
       "text": "Jeden Sonntag findet nach dem Maghrib-Gebet Unterricht mit Abu Zuher statt.",
       "titel_ar": "درس أسبوعي مع أبي زهير",
-      "text_ar": "كل يوم أحد يُقام درس مع أبي زهير بعد صلاة المغرب."
+      "text_ar": "كل يوم أحد يُقام درس مع أبي زهير بعد صلاة المغرب.",
+      "bild": "assets/img/uploads/abu-zuher.jpg",
+      "bildstil": "portrait",
+      "termin": false
     }
   ],
   "gebetsplan": {
