@@ -85,7 +85,7 @@
         300
       ],
       "parameters": {
-        "jsCode": "// Baut die Anfrage an Claude: aktuelle Inhalte + Nachricht (+ Bild).\nconst start = $('Zugriff prüfen').first().json;\nconst datei = $input.first().json;\nconst inhalte = JSON.parse(Buffer.from(datei.content, 'base64').toString('utf8'));\ninhalte.infoboard = inhalte.infoboard || [];\ninhalte.neuigkeiten = inhalte.neuigkeiten || [];\ninhalte.gebetsplan = inhalte.gebetsplan || {};\n\nconst heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }); // JJJJ-MM-TT\n\nconst nullable = (schema) => ({ anyOf: [schema, { type: 'null' }] });\nconst zeit = { type: 'string', description: 'Uhrzeit HH:MM (24 Stunden)' };\nconst SCHEMA = {\n  type: 'object',\n  additionalProperties: false,\n  required: ['aktion', 'antwort', 'titel', 'titel_ar', 'text', 'text_ar', 'termin', 'datum', 'bis', 'loeschen_id', 'gebetsplan'],\n  properties: {\n    aktion: {\n      type: 'string',\n      enum: ['infoboard_hinzufuegen', 'neuigkeit_hinzufuegen', 'gebetsplan_eintragen', 'eintrag_loeschen', 'rueckfrage'],\n    },\n    antwort: { type: 'string', description: 'Kurze Antwort an den Absender auf Deutsch' },\n    titel: nullable({ type: 'string' }),\n    titel_ar: nullable({ type: 'string' }),\n    text: nullable({ type: 'string' }),\n    text_ar: nullable({ type: 'string' }),\n    termin: nullable({ type: 'boolean', description: 'true = Veranstaltung an einem bestimmten Tag/Zeitraum, false = allgemeine Neuigkeit' }),\n    datum: nullable({ type: 'string', description: 'JJJJ-MM-TT' }),\n    bis: nullable({ type: 'string', description: 'JJJJ-MM-TT' }),\n    loeschen_id: nullable({ type: 'string' }),\n    gebetsplan: nullable({\n      type: 'object',\n      additionalProperties: false,\n      required: ['monat', 'tage'],\n      properties: {\n        monat: { type: 'string', description: 'JJJJ-MM' },\n        tage: {\n          type: 'array',\n          items: {\n            type: 'object',\n            additionalProperties: false,\n            required: ['tag', 'fajr', 'shuruq', 'dhuhr', 'asr', 'maghrib', 'isha'],\n            properties: {\n              tag: { type: 'integer' },\n              fajr: zeit, shuruq: zeit, dhuhr: zeit, asr: zeit, maghrib: zeit, isha: zeit,\n            },\n          },\n        },\n      },\n    }),\n  },\n};\n\nconst SYSTEM = `Du pflegst die Webseite des Al-Madina Kulturvereins e.V. in Minden (Moschee).\nVorstandsmitglieder schicken dir per Telegram Nachrichten, oft mit Foto. Entscheide, welche Aktion gemeint ist, und fülle die Felder aus. Felder, die zur Aktion nicht passen, sind null.\n\nAktionen:\n- infoboard_hinzufuegen: Ein Bild (Plakat, Foto, Ankündigung) soll ins InfoBoard-Karussell. Nur mit Bild möglich. \"titel\" = kurze Bildunterschrift.\n- neuigkeit_hinzufuegen: Eine Neuigkeit oder ein Termin. \"titel\" und \"text\" auf Deutsch.\n  * Termin (termin = true): eine Veranstaltung an einem bestimmten Tag oder Zeitraum, z. B. Kermes am 14.12., Elternabend am 20.12., Seminar vom 3. bis 5.1. \"datum\" = erster Tag, \"bis\" = letzter Tag (bei eintägigen Terminen gleich \"datum\"). Das Datum wird auf der Webseite angezeigt.\n  * Allgemeine Neuigkeit (termin = false): Hinweise ohne festen Tag oder regelmäßige Angebote, z. B. \"Wöchentlicher Unterricht\", \"Neue Öffnungszeiten\", \"Spendenaufruf\". \"datum\" = heute, \"bis\" = letzter Tag der Anzeige (30 Tage nach heute, wenn nichts anderes gesagt wird). Auf der Webseite wird dann kein Datum angezeigt.\n  Ein mitgeschicktes Bild wird automatisch angezeigt.\n- gebetsplan_eintragen: Das Bild ist ein monatlicher Gebetsplan. Lies JEDE Zeile ab und gib pro Tag fajr, shuruq, dhuhr, asr, maghrib, isha an. Achtung: Die Tabelle ist oft von rechts nach links aufgebaut (Datum rechts, Isha links) – ordne die Spalten anhand der Überschriften zu (Fajr/Morgn/فجر, Shrk/شروق, Mittag/ظهر, NMitg/عصر, Mgrb/مغرب, Isha/عشاء). Übernimm die Zeiten exakt wie gedruckt, auch wenn dir ein Wert falsch vorkommt; erwähne mögliche Tippfehler in \"antwort\". \"monat\" = Monat des Plans.\n- eintrag_loeschen: Ein vorhandener Eintrag soll entfernt werden. \"loeschen_id\" = id aus der Liste unten.\n- rueckfrage: Wenn unklar ist, was gemeint ist, oder Angaben fehlen (z. B. InfoBoard ohne Bild). Stelle in \"antwort\" eine kurze Rückfrage.\n\nÜbersetze Titel und Text zusätzlich ins Arabische (\"titel_ar\", \"text_ar\"), sofern es sich um eine Neuigkeit oder einen InfoBoard-Titel handelt. Erfinde keine Details, die nicht in der Nachricht stehen.\n\"antwort\" beschreibt in einem Satz auf Deutsch, was gespeichert wird (oder die Rückfrage).`;\n\nconst liste = [\n  ...inhalte.infoboard.map((i) => `InfoBoard | id=${i.id} | ${i.titel || ''}`),\n  ...inhalte.neuigkeiten.map((n) => `Neuigkeit | id=${n.id} | ${n.datum || ''} | ${n.titel}`),\n].join('\\n') || '(keine)';\n\nconst content = [];\nif (start.bildBase64) {\n  content.push({ type: 'image', source: { type: 'base64', media_type: start.bildTyp, data: start.bildBase64 } });\n}\ncontent.push({\n  type: 'text',\n  text:\n    `Heute ist ${heute}.\\n\\nVorhandene Einträge:\\n${liste}\\n\\n` +\n    `Gebetsplan vorhanden für: ${Object.keys(inhalte.gebetsplan).join(', ') || '(keine)'}\\n\\n` +\n    `Nachricht von ${start.absender}${start.bildBase64 ? ' (mit Bild)' : ' (ohne Bild)'}:\\n${start.text || '(kein Text)'}`,\n});\n\nconst body = {\n  model: 'claude-opus-5-5',\n  max_tokens: 16000,\n  // Lehnt Claude aus Sicherheitsgründen ab, springt automatisch ein anderes Modell ein\n  fallbacks: 'default',\n  output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },\n  system: SYSTEM,\n  messages: [{ role: 'user', content }],\n};\n\nreturn [{ json: { body, inhalte, sha: datei.sha } }];\n"
+        "jsCode": "// Baut die Anfrage an Claude: aktuelle Inhalte + Nachricht (+ Bild).\nconst start = $('Zugriff prüfen').first().json;\nconst datei = $input.first().json;\nconst inhalte = JSON.parse(Buffer.from(datei.content, 'base64').toString('utf8'));\ninhalte.infoboard = inhalte.infoboard || [];\ninhalte.neuigkeiten = inhalte.neuigkeiten || [];\ninhalte.gebetsplan = inhalte.gebetsplan || {};\n\nconst heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }); // JJJJ-MM-TT\n\nconst nullable = (schema) => ({ anyOf: [schema, { type: 'null' }] });\nconst zeit = { type: 'string', description: 'Uhrzeit HH:MM (24 Stunden)' };\nconst SCHEMA = {\n  type: 'object',\n  additionalProperties: false,\n  required: ['aktion', 'antwort', 'titel', 'titel_ar', 'text', 'text_ar', 'termin', 'datum', 'bis', 'loeschen_id', 'mitteilung', 'gebetsplan'],\n  properties: {\n    aktion: {\n      type: 'string',\n      enum: ['infoboard_hinzufuegen', 'neuigkeit_hinzufuegen', 'mitteilung_senden', 'gebetsplan_eintragen', 'eintrag_loeschen', 'rueckfrage'],\n    },\n    antwort: { type: 'string', description: 'Kurze Antwort an den Absender auf Deutsch' },\n    titel: nullable({ type: 'string' }),\n    titel_ar: nullable({ type: 'string' }),\n    text: nullable({ type: 'string' }),\n    text_ar: nullable({ type: 'string' }),\n    termin: nullable({ type: 'boolean', description: 'true = Veranstaltung an einem bestimmten Tag/Zeitraum, false = allgemeine Neuigkeit' }),\n    datum: nullable({ type: 'string', description: 'JJJJ-MM-TT' }),\n    bis: nullable({ type: 'string', description: 'JJJJ-MM-TT' }),\n    loeschen_id: nullable({ type: 'string' }),\n    mitteilung: { type: 'boolean', description: 'true = zusätzlich eine Mitteilung (Push) an alle senden, die Mitteilungen aktiviert haben' },\n    gebetsplan: nullable({\n      type: 'object',\n      additionalProperties: false,\n      required: ['monat', 'tage'],\n      properties: {\n        monat: { type: 'string', description: 'JJJJ-MM' },\n        tage: {\n          type: 'array',\n          items: {\n            type: 'object',\n            additionalProperties: false,\n            required: ['tag', 'fajr', 'shuruq', 'dhuhr', 'asr', 'maghrib', 'isha'],\n            properties: {\n              tag: { type: 'integer' },\n              fajr: zeit, shuruq: zeit, dhuhr: zeit, asr: zeit, maghrib: zeit, isha: zeit,\n            },\n          },\n        },\n      },\n    }),\n  },\n};\n\nconst SYSTEM = `Du pflegst die Webseite des Al-Madina Kulturvereins e.V. in Minden (Moschee).\nVorstandsmitglieder schicken dir per Telegram Nachrichten, oft mit Foto. Entscheide, welche Aktion gemeint ist, und fülle die Felder aus. Felder, die zur Aktion nicht passen, sind null.\n\nAktionen:\n- infoboard_hinzufuegen: Ein Bild (Plakat, Foto, Ankündigung) soll ins InfoBoard-Karussell. Nur mit Bild möglich. \"titel\" = kurze Bildunterschrift.\n- neuigkeit_hinzufuegen: Eine Neuigkeit oder ein Termin. \"titel\" und \"text\" auf Deutsch.\n  * Termin (termin = true): eine Veranstaltung an einem bestimmten Tag oder Zeitraum, z. B. Kermes am 14.12., Elternabend am 20.12., Seminar vom 3. bis 5.1. \"datum\" = erster Tag, \"bis\" = letzter Tag (bei eintägigen Terminen gleich \"datum\"). Das Datum wird auf der Webseite angezeigt.\n  * Allgemeine Neuigkeit (termin = false): Hinweise ohne festen Tag oder regelmäßige Angebote, z. B. \"Wöchentlicher Unterricht\", \"Neue Öffnungszeiten\", \"Spendenaufruf\". \"datum\" = heute, \"bis\" = letzter Tag der Anzeige (30 Tage nach heute, wenn nichts anderes gesagt wird). Auf der Webseite wird dann kein Datum angezeigt.\n  Ein mitgeschicktes Bild wird automatisch angezeigt.\n- mitteilung_senden: Nur eine kurze Mitteilung (Push-Benachrichtigung) an alle, die Mitteilungen aktiviert haben – OHNE Eintrag auf der Webseite, z. B. \"Heute fällt der Unterricht aus\", \"Erinnerung: Heute Abend Kermes\". \"titel\" (kurz, max. 60 Zeichen) und \"text\" (max. 2 Sätze) auf Deutsch, dazu Arabisch. mitteilung = true.\n- gebetsplan_eintragen: Das Bild ist ein monatlicher Gebetsplan. Lies JEDE Zeile ab und gib pro Tag fajr, shuruq, dhuhr, asr, maghrib, isha an. Achtung: Die Tabelle ist oft von rechts nach links aufgebaut (Datum rechts, Isha links) – ordne die Spalten anhand der Überschriften zu (Fajr/Morgn/فجر, Shrk/شروق, Mittag/ظهر, NMitg/عصر, Mgrb/مغرب, Isha/عشاء). Übernimm die Zeiten exakt wie gedruckt, auch wenn dir ein Wert falsch vorkommt; erwähne mögliche Tippfehler in \"antwort\". \"monat\" = Monat des Plans.\n- eintrag_loeschen: Ein vorhandener Eintrag soll entfernt werden. \"loeschen_id\" = id aus der Liste unten.\n- rueckfrage: Wenn unklar ist, was gemeint ist, oder Angaben fehlen (z. B. InfoBoard ohne Bild). Stelle in \"antwort\" eine kurze Rückfrage.\n\nMitteilung (Push) an die App-Nutzer – Feld \"mitteilung\":\n- neuigkeit_hinzufuegen: standardmäßig true. false nur, wenn der Absender \"ohne Mitteilung\", \"keine Benachrichtigung\" o. Ä. schreibt.\n- infoboard_hinzufuegen: standardmäßig false. true nur, wenn ausdrücklich eine Mitteilung/Benachrichtigung gewünscht wird.\n- mitteilung_senden: immer true. Alle anderen Aktionen: false.\nErwähne in \"antwort\", ob eine Mitteilung gesendet wird.\n\nÜbersetze Titel und Text zusätzlich ins Arabische (\"titel_ar\", \"text_ar\"), sofern es sich um eine Neuigkeit, eine Mitteilung oder einen InfoBoard-Titel handelt. Erfinde keine Details, die nicht in der Nachricht stehen.\n\"antwort\" beschreibt in einem Satz auf Deutsch, was gespeichert wird (oder die Rückfrage).`;\n\nconst liste = [\n  ...inhalte.infoboard.map((i) => `InfoBoard | id=${i.id} | ${i.titel || ''}`),\n  ...inhalte.neuigkeiten.map((n) => `Neuigkeit | id=${n.id} | ${n.datum || ''} | ${n.titel}`),\n].join('\\n') || '(keine)';\n\nconst content = [];\nif (start.bildBase64) {\n  content.push({ type: 'image', source: { type: 'base64', media_type: start.bildTyp, data: start.bildBase64 } });\n}\ncontent.push({\n  type: 'text',\n  text:\n    `Heute ist ${heute}.\\n\\nVorhandene Einträge:\\n${liste}\\n\\n` +\n    `Gebetsplan vorhanden für: ${Object.keys(inhalte.gebetsplan).join(', ') || '(keine)'}\\n\\n` +\n    `Nachricht von ${start.absender}${start.bildBase64 ? ' (mit Bild)' : ' (ohne Bild)'}:\\n${start.text || '(kein Text)'}`,\n});\n\nconst body = {\n  model: 'claude-opus-5-5',\n  max_tokens: 16000,\n  // Lehnt Claude aus Sicherheitsgründen ab, springt automatisch ein anderes Modell ein\n  fallbacks: 'default',\n  output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },\n  system: SYSTEM,\n  messages: [{ role: 'user', content }],\n};\n\nreturn [{ json: { body, inhalte, sha: datei.sha } }];\n"
       }
     },
     {
@@ -144,7 +144,7 @@
         300
       ],
       "parameters": {
-        "jsCode": "// Wertet Claudes Antwort aus, prüft sie und bereitet die Dateien für GitHub vor.\nconst start = $('Zugriff prüfen').first().json;\nconst vorher = $('Anfrage bauen').first().json;\nconst res = $input.first().json;\nconst inhalte = vorher.inhalte;\n\nconst nurAntwort = (antwort) => [{ json: { aenderung: false, chatId: start.chatId, antwort } }];\n\nif (start.fehler) return nurAntwort(`⚠️ ${start.fehler}`);\nif (res.type === 'error') return nurAntwort(`⚠️ Claude ist gerade nicht erreichbar (${res.error?.type || 'Fehler'}). Bitte später erneut versuchen.`);\nif (res.stop_reason === 'refusal') return nurAntwort('⚠️ Die Anfrage wurde abgelehnt. Bitte anders formulieren.');\nif (res.stop_reason === 'max_tokens') return nurAntwort('⚠️ Die Antwort war zu lang. Bitte kürzer formulieren.');\n\nlet e;\ntry {\n  e = JSON.parse((res.content || []).find((b) => b.type === 'text').text);\n} catch {\n  return nurAntwort('⚠️ Ich habe die Antwort nicht verstanden. Bitte noch einmal versuchen.');\n}\n\n// Echtes Kalenderdatum? (Date.parse würde z. B. den 31.02. still in den 03.03. umwandeln)\nconst istDatum = (d) => {\n  if (typeof d !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(d)) return false;\n  const [j, m, t] = d.split('-').map(Number);\n  const x = new Date(Date.UTC(j, m - 1, t));\n  return x.getUTCFullYear() === j && x.getUTCMonth() === m - 1 && x.getUTCDate() === t;\n};\nconst istZeit = (t) => typeof t === 'string' && /^([01]?\\d|2[0-3]):[0-5]\\d$/.test(t);\nconst minuten = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };\nconst text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);\n\nconst jetzt = new Date();\nconst stempel = jetzt.toLocaleString('sv-SE', { timeZone: 'Europe/Berlin' }).replace(/[^0-9]/g, '').slice(0, 14);\nconst id = `t${stempel}`;\nconst endung = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[start.bildTyp] || 'jpg';\nconst bildPfad = `assets/img/uploads/${stempel}.${endung}`;\n\nconst dateien = [];\nlet commitText;\n\nswitch (e.aktion) {\n  case 'infoboard_hinzufuegen': {\n    if (!start.bildBase64) return nurAntwort('Für das InfoBoard brauche ich ein Bild. Bitte schick das Bild mit einer kurzen Beschreibung.');\n    dateien.push({ pfad: bildPfad, inhalt: start.bildBase64 });\n    inhalte.infoboard.push({ id, bild: bildPfad, titel: text(e.titel) || '', titel_ar: text(e.titel_ar), stil: 'plakat' });\n    commitText = `InfoBoard: ${text(e.titel) || 'neues Bild'}`;\n    break;\n  }\n  case 'neuigkeit_hinzufuegen': {\n    if (!text(e.titel)) return nurAntwort('Mir fehlt ein Titel für die Neuigkeit. Wie soll sie heißen?');\n    if (e.datum && !istDatum(e.datum)) return nurAntwort('Das Datum konnte ich nicht lesen. Bitte als Datum angeben, z. B. 14.12.2026.');\n    if (e.bis && !istDatum(e.bis)) return nurAntwort('Das Enddatum konnte ich nicht lesen.');\n    const eintrag = {\n      id, termin: e.termin === true, datum: e.datum || undefined, bis: e.bis || undefined,\n      titel: text(e.titel), text: text(e.text), titel_ar: text(e.titel_ar), text_ar: text(e.text_ar),\n    };\n    if (start.bildBase64) {\n      dateien.push({ pfad: bildPfad, inhalt: start.bildBase64 });\n      eintrag.bild = bildPfad;\n    }\n    inhalte.neuigkeiten.push(eintrag);\n    // Abgelaufene Einträge aufräumen (älter als 30 Tage)\n    const grenze = new Date(jetzt.getTime() - 30 * 864e5).toISOString().slice(0, 10);\n    inhalte.neuigkeiten = inhalte.neuigkeiten.filter((n) => !n.bis || n.bis >= grenze);\n    commitText = `Neuigkeit: ${eintrag.titel}`;\n    break;\n  }\n  case 'gebetsplan_eintragen': {\n    const plan = e.gebetsplan;\n    if (!plan || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(plan.monat || '')) return nurAntwort('Ich konnte den Monat des Gebetsplans nicht erkennen. Für welchen Monat ist der Plan?');\n    const [jahr, monat] = plan.monat.split('-').map(Number);\n    const tageImMonat = new Date(jahr, monat, 0).getDate();\n    const tage = {};\n    const probleme = [];\n    for (const t of plan.tage || []) {\n      const zeiten = [t.fajr, t.shuruq, t.dhuhr, t.asr, t.maghrib, t.isha];\n      if (!Number.isInteger(t.tag) || t.tag < 1 || t.tag > tageImMonat) { probleme.push(`ungültiger Tag ${t.tag}`); continue; }\n      if (!zeiten.every(istZeit)) { probleme.push(`Tag ${t.tag}: Uhrzeit unlesbar`); continue; }\n      const m = zeiten.map(minuten);\n      if (!m.every((v, i) => i === 0 || v > m[i - 1])) { probleme.push(`Tag ${t.tag}: Reihenfolge der Zeiten stimmt nicht`); continue; }\n      tage[t.tag] = zeiten.map((z) => z.padStart(5, '0'));\n    }\n    const fehlend = [];\n    for (let d = 1; d <= tageImMonat; d++) if (!tage[d]) fehlend.push(d);\n    if (probleme.length || fehlend.length) {\n      return nurAntwort(\n        `⚠️ Der Gebetsplan ${plan.monat} wurde NICHT gespeichert.\\n` +\n        (probleme.length ? `Probleme: ${probleme.slice(0, 5).join('; ')}\\n` : '') +\n        (fehlend.length ? `Fehlende Tage: ${fehlend.join(', ')}\\n` : '') +\n        'Bitte ein schärferes Foto des ganzen Plans senden.'\n      );\n    }\n    inhalte.gebetsplan[plan.monat] = tage;\n    // Nur die letzten 3 Monate behalten\n    const monate = Object.keys(inhalte.gebetsplan).sort();\n    for (const alt of monate.slice(0, Math.max(0, monate.length - 3))) delete inhalte.gebetsplan[alt];\n    commitText = `Gebetsplan ${plan.monat}`;\n    break;\n  }\n  case 'eintrag_loeschen': {\n    const vorherAnzahl = inhalte.infoboard.length + inhalte.neuigkeiten.length;\n    inhalte.infoboard = inhalte.infoboard.filter((i) => i.id !== e.loeschen_id);\n    inhalte.neuigkeiten = inhalte.neuigkeiten.filter((n) => n.id !== e.loeschen_id);\n    if (inhalte.infoboard.length + inhalte.neuigkeiten.length === vorherAnzahl) return nurAntwort('Diesen Eintrag habe ich nicht gefunden. Welchen meinst du genau?');\n    commitText = `Eintrag gelöscht: ${e.loeschen_id}`;\n    break;\n  }\n  default:\n    return nurAntwort(e.antwort || 'Was genau soll ich auf der Webseite ändern?');\n}\n\nconst json = JSON.stringify(inhalte, null, 2) + '\\n';\ndateien.push({ pfad: 'assets/data/inhalte.json', inhalt: Buffer.from(json, 'utf8').toString('base64'), sha: vorher.sha });\n\nreturn dateien.map((d) => ({\n  json: {\n    aenderung: true,\n    chatId: start.chatId,\n    antwort: e.antwort,\n    pfad: d.pfad,\n    body: {\n      message: `Telegram-Bot (${start.absender}): ${commitText}`,\n      content: d.inhalt,\n      branch: 'main',\n      ...(d.sha ? { sha: d.sha } : {}),\n    },\n  },\n}));\n"
+        "jsCode": "// Wertet Claudes Antwort aus, prüft sie und bereitet die Dateien für GitHub vor.\nconst start = $('Zugriff prüfen').first().json;\nconst vorher = $('Anfrage bauen').first().json;\nconst res = $input.first().json;\nconst inhalte = vorher.inhalte;\n\nconst nurAntwort = (antwort, mitteilung = null) => [{ json: { aenderung: false, chatId: start.chatId, antwort, mitteilung } }];\n\nif (start.fehler) return nurAntwort(`⚠️ ${start.fehler}`);\nif (res.type === 'error') return nurAntwort(`⚠️ Claude ist gerade nicht erreichbar (${res.error?.type || 'Fehler'}). Bitte später erneut versuchen.`);\nif (res.stop_reason === 'refusal') return nurAntwort('⚠️ Die Anfrage wurde abgelehnt. Bitte anders formulieren.');\nif (res.stop_reason === 'max_tokens') return nurAntwort('⚠️ Die Antwort war zu lang. Bitte kürzer formulieren.');\n\nlet e;\ntry {\n  e = JSON.parse((res.content || []).find((b) => b.type === 'text').text);\n} catch {\n  return nurAntwort('⚠️ Ich habe die Antwort nicht verstanden. Bitte noch einmal versuchen.');\n}\n\n// Echtes Kalenderdatum? (Date.parse würde z. B. den 31.02. still in den 03.03. umwandeln)\nconst istDatum = (d) => {\n  if (typeof d !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(d)) return false;\n  const [j, m, t] = d.split('-').map(Number);\n  const x = new Date(Date.UTC(j, m - 1, t));\n  return x.getUTCFullYear() === j && x.getUTCMonth() === m - 1 && x.getUTCDate() === t;\n};\nconst istZeit = (t) => typeof t === 'string' && /^([01]?\\d|2[0-3]):[0-5]\\d$/.test(t);\nconst minuten = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };\nconst text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);\n\nconst jetzt = new Date();\nconst stempel = jetzt.toLocaleString('sv-SE', { timeZone: 'Europe/Berlin' }).replace(/[^0-9]/g, '').slice(0, 14);\nconst id = `t${stempel}`;\nconst endung = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[start.bildTyp] || 'jpg';\nconst bildPfad = `assets/img/uploads/${stempel}.${endung}`;\n\nconst dateien = [];\nlet commitText;\n\n// Mitteilung (Push) für den Knoten \"Mitteilung vorbereiten\".\n// warten: Sekunden bis zum Senden – bei Änderungen an der Webseite, bis GitHub Pages sie veröffentlicht hat.\nlet mitteilung = null;\nconst neueMitteilung = (eintrag, anker, warten) => ({\n  de: { titel: eintrag.titel, text: eintrag.text || '' },\n  ar: eintrag.titel_ar ? { titel: eintrag.titel_ar, text: eintrag.text_ar || '' } : null,\n  anker,\n  warten,\n});\n\nswitch (e.aktion) {\n  case 'infoboard_hinzufuegen': {\n    if (!start.bildBase64) return nurAntwort('Für das InfoBoard brauche ich ein Bild. Bitte schick das Bild mit einer kurzen Beschreibung.');\n    dateien.push({ pfad: bildPfad, inhalt: start.bildBase64 });\n    inhalte.infoboard.push({ id, bild: bildPfad, titel: text(e.titel) || '', titel_ar: text(e.titel_ar), stil: 'plakat' });\n    if (e.mitteilung === true && text(e.titel)) {\n      mitteilung = neueMitteilung({ titel: text(e.titel), titel_ar: text(e.titel_ar) }, '', 120);\n    }\n    commitText = `InfoBoard: ${text(e.titel) || 'neues Bild'}`;\n    break;\n  }\n  case 'neuigkeit_hinzufuegen': {\n    if (!text(e.titel)) return nurAntwort('Mir fehlt ein Titel für die Neuigkeit. Wie soll sie heißen?');\n    if (e.datum && !istDatum(e.datum)) return nurAntwort('Das Datum konnte ich nicht lesen. Bitte als Datum angeben, z. B. 14.12.2026.');\n    if (e.bis && !istDatum(e.bis)) return nurAntwort('Das Enddatum konnte ich nicht lesen.');\n    const eintrag = {\n      id, termin: e.termin === true, datum: e.datum || undefined, bis: e.bis || undefined,\n      titel: text(e.titel), text: text(e.text), titel_ar: text(e.titel_ar), text_ar: text(e.text_ar),\n    };\n    if (start.bildBase64) {\n      dateien.push({ pfad: bildPfad, inhalt: start.bildBase64 });\n      eintrag.bild = bildPfad;\n    }\n    inhalte.neuigkeiten.push(eintrag);\n    if (e.mitteilung === true) mitteilung = neueMitteilung(eintrag, 'neuigkeiten', 120);\n    // Abgelaufene Einträge aufräumen (älter als 30 Tage)\n    const grenze = new Date(jetzt.getTime() - 30 * 864e5).toISOString().slice(0, 10);\n    inhalte.neuigkeiten = inhalte.neuigkeiten.filter((n) => !n.bis || n.bis >= grenze);\n    commitText = `Neuigkeit: ${eintrag.titel}`;\n    break;\n  }\n  case 'mitteilung_senden': {\n    if (!text(e.titel)) return nurAntwort('Wie soll die Mitteilung lauten?');\n    const m = neueMitteilung({ titel: text(e.titel), text: text(e.text), titel_ar: text(e.titel_ar), text_ar: text(e.text_ar) }, '', 1);\n    return nurAntwort(`🔔 Mitteilung wird gesendet: „${m.de.titel}“`, m);\n  }\n  case 'gebetsplan_eintragen': {\n    const plan = e.gebetsplan;\n    if (!plan || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(plan.monat || '')) return nurAntwort('Ich konnte den Monat des Gebetsplans nicht erkennen. Für welchen Monat ist der Plan?');\n    const [jahr, monat] = plan.monat.split('-').map(Number);\n    const tageImMonat = new Date(jahr, monat, 0).getDate();\n    const tage = {};\n    const probleme = [];\n    for (const t of plan.tage || []) {\n      const zeiten = [t.fajr, t.shuruq, t.dhuhr, t.asr, t.maghrib, t.isha];\n      if (!Number.isInteger(t.tag) || t.tag < 1 || t.tag > tageImMonat) { probleme.push(`ungültiger Tag ${t.tag}`); continue; }\n      if (!zeiten.every(istZeit)) { probleme.push(`Tag ${t.tag}: Uhrzeit unlesbar`); continue; }\n      const m = zeiten.map(minuten);\n      if (!m.every((v, i) => i === 0 || v > m[i - 1])) { probleme.push(`Tag ${t.tag}: Reihenfolge der Zeiten stimmt nicht`); continue; }\n      tage[t.tag] = zeiten.map((z) => z.padStart(5, '0'));\n    }\n    const fehlend = [];\n    for (let d = 1; d <= tageImMonat; d++) if (!tage[d]) fehlend.push(d);\n    if (probleme.length || fehlend.length) {\n      return nurAntwort(\n        `⚠️ Der Gebetsplan ${plan.monat} wurde NICHT gespeichert.\\n` +\n        (probleme.length ? `Probleme: ${probleme.slice(0, 5).join('; ')}\\n` : '') +\n        (fehlend.length ? `Fehlende Tage: ${fehlend.join(', ')}\\n` : '') +\n        'Bitte ein schärferes Foto des ganzen Plans senden.'\n      );\n    }\n    inhalte.gebetsplan[plan.monat] = tage;\n    // Nur die letzten 3 Monate behalten\n    const monate = Object.keys(inhalte.gebetsplan).sort();\n    for (const alt of monate.slice(0, Math.max(0, monate.length - 3))) delete inhalte.gebetsplan[alt];\n    commitText = `Gebetsplan ${plan.monat}`;\n    break;\n  }\n  case 'eintrag_loeschen': {\n    const vorherAnzahl = inhalte.infoboard.length + inhalte.neuigkeiten.length;\n    inhalte.infoboard = inhalte.infoboard.filter((i) => i.id !== e.loeschen_id);\n    inhalte.neuigkeiten = inhalte.neuigkeiten.filter((n) => n.id !== e.loeschen_id);\n    if (inhalte.infoboard.length + inhalte.neuigkeiten.length === vorherAnzahl) return nurAntwort('Diesen Eintrag habe ich nicht gefunden. Welchen meinst du genau?');\n    commitText = `Eintrag gelöscht: ${e.loeschen_id}`;\n    break;\n  }\n  default:\n    return nurAntwort(e.antwort || 'Was genau soll ich auf der Webseite ändern?');\n}\n\nconst json = JSON.stringify(inhalte, null, 2) + '\\n';\ndateien.push({ pfad: 'assets/data/inhalte.json', inhalt: Buffer.from(json, 'utf8').toString('base64'), sha: vorher.sha });\n\nreturn dateien.map((d) => ({\n  json: {\n    aenderung: true,\n    chatId: start.chatId,\n    antwort: e.antwort,\n    mitteilung,\n    pfad: d.pfad,\n    body: {\n      message: `Telegram-Bot (${start.absender}): ${commitText}`,\n      content: d.inhalt,\n      branch: 'main',\n      ...(d.sha ? { sha: d.sha } : {}),\n    },\n  },\n}));\n"
       }
     },
     {
@@ -242,7 +242,7 @@
         200
       ],
       "parameters": {
-        "jsCode": "// Fasst die Upload-Ergebnisse zu einer Telegram-Antwort zusammen.\nconst info = $('Änderung anwenden').first().json;\nconst fehler = $input.all().filter((r) => ![200, 201].includes(r.json.statusCode));\nif (fehler.length) {\n  const code = fehler.map((f) => f.json.statusCode).join(', ');\n  const hinweis = fehler.some((f) => f.json.statusCode === 409)\n    ? 'Gleichzeitig wurde etwas anderes geändert – bitte die Nachricht einfach noch einmal senden.'\n    : 'Bitte später noch einmal versuchen oder den GitHub-Token prüfen.';\n  return [{ json: { chatId: info.chatId, antwort: `⚠️ Speichern fehlgeschlagen (HTTP ${code}). ${hinweis}` } }];\n}\nreturn [{ json: { chatId: info.chatId, antwort: `✅ ${info.antwort}\\nIn 1–2 Minuten auf der Webseite sichtbar.` } }];\n"
+        "jsCode": "// Fasst die Upload-Ergebnisse zu einer Telegram-Antwort zusammen.\nconst info = $('Änderung anwenden').first().json;\nconst fehler = $input.all().filter((r) => ![200, 201].includes(r.json.statusCode));\nif (fehler.length) {\n  const code = fehler.map((f) => f.json.statusCode).join(', ');\n  const hinweis = fehler.some((f) => f.json.statusCode === 409)\n    ? 'Gleichzeitig wurde etwas anderes geändert – bitte die Nachricht einfach noch einmal senden.'\n    : 'Bitte später noch einmal versuchen oder den GitHub-Token prüfen.';\n  return [{ json: { ok: false, chatId: info.chatId, antwort: `⚠️ Speichern fehlgeschlagen (HTTP ${code}). ${hinweis}` } }];\n}\nconst push = info.mitteilung ? '\\n🔔 Die Mitteilung geht in 2 Minuten raus.' : '';\nreturn [{ json: { ok: true, chatId: info.chatId, antwort: `✅ ${info.antwort}\\nIn 1–2 Minuten auf der Webseite sichtbar.${push}` } }];\n"
       }
     },
     {
@@ -267,6 +267,80 @@
           "id": "",
           "name": "Telegram Bot"
         }
+      }
+    },
+    {
+      "id": "ad99f1c9-2b59-4b77-a4cd-acc79cd252a9",
+      "name": "Mitteilung vorbereiten",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        520
+      ],
+      "parameters": {
+        "jsCode": "// Baut aus der Mitteilung je eine Nachricht für Firebase Cloud Messaging (Deutsch und Arabisch).\n// Wer Mitteilungen auf der deutschen Seite aktiviert hat, ist im Thema \"neuigkeiten-de\",\n// auf der arabischen Seite im Thema \"neuigkeiten-ar\".\nconst info = $('Änderung anwenden').first().json;\nconst m = info.mitteilung;\nif (!m) return [];\nif ($input.first().json.ok === false) return []; // Speichern auf GitHub fehlgeschlagen\n\nconst kurz = (s, n) => (s && s.length > n ? `${s.slice(0, n - 1)}…` : s || '');\nconst seiten = { de: './', ar: 'routing/arabic.html' };\n\nreturn ['de', 'ar']\n  .filter((sprache) => m[sprache]?.titel)\n  .map((sprache) => ({\n    json: {\n      chatId: info.chatId,\n      sprache,\n      warten: m.warten || 1,\n      body: {\n        message: {\n          topic: `neuigkeiten-${sprache}`,\n          webpush: {\n            headers: { Urgency: 'high', TTL: '86400' }, // bis zu 1 Tag zustellen, falls das Handy aus ist\n            // Nur Daten: Angezeigt wird die Mitteilung vom Service Worker der Webseite (sw.js)\n            data: {\n              titel: kurz(m[sprache].titel, 80),\n              text: kurz(m[sprache].text, 180),\n              link: seiten[sprache] + (m.anker ? `#${m.anker}` : ''),\n              sprache,\n            },\n          },\n        },\n      },\n    },\n  }));\n"
+      }
+    },
+    {
+      "id": "69cc5a5c-8f64-4ebe-bbff-816c28fb8b6f",
+      "name": "Warten bis veröffentlicht",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        520
+      ],
+      "webhookId": "f9605dee-574a-43a6-b529-1d0cd9b4c7d5",
+      "parameters": {
+        "amount": "={{ $json.warten }}",
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "53ed46d6-017a-45f6-b03d-b544dba566b9",
+      "name": "Mitteilung senden",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        520
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://fcm.googleapis.com/v1/projects/logintestalmadina/messages:send",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "googleApi": {
+          "id": "",
+          "name": "Firebase Dienstkonto"
+        }
+      }
+    },
+    {
+      "id": "b6da8521-6395-4406-8dc4-98b019532295",
+      "name": "Mitteilung prüfen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        520
+      ],
+      "parameters": {
+        "jsCode": "// Meldet nur Fehler beim Senden der Mitteilung an Telegram zurück.\nconst fehler = $input.all().filter((r) => r.json.statusCode !== 200);\nif (!fehler.length) return [];\nconst code = [...new Set(fehler.map((f) => f.json.statusCode))].join(', ');\nconst hinweis = fehler.some((f) => [401, 403].includes(f.json.statusCode))\n  ? 'Bitte das Credential „Firebase Dienstkonto“ in n8n prüfen.'\n  : fehler.some((f) => f.json.statusCode === 404)\n    ? 'Bitte prüfen, ob die „Firebase Cloud Messaging API (V1)“ im Firebase-Projekt aktiviert ist.'\n    : 'Bitte später noch einmal versuchen.';\nreturn [{ json: { chatId: $('Mitteilung vorbereiten').first().json.chatId, antwort: `⚠️ Die Mitteilung konnte nicht gesendet werden (HTTP ${code}). ${hinweis}` } }];\n"
       }
     }
   ],
@@ -351,6 +425,11 @@
             "node": "Antwort senden",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Mitteilung vorbereiten",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -367,6 +446,55 @@
       ]
     },
     "Ergebnis": {
+      "main": [
+        [
+          {
+            "node": "Antwort senden",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Mitteilung vorbereiten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mitteilung vorbereiten": {
+      "main": [
+        [
+          {
+            "node": "Warten bis veröffentlicht",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Warten bis veröffentlicht": {
+      "main": [
+        [
+          {
+            "node": "Mitteilung senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mitteilung senden": {
+      "main": [
+        [
+          {
+            "node": "Mitteilung prüfen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mitteilung prüfen": {
       "main": [
         [
           {

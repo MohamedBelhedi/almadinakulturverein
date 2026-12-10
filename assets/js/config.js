@@ -64,6 +64,26 @@ window.SITE_CONFIG = {
     text_ar: "السلام عليكم، لدي سؤال لإدارة الجمعية:",
   },
 
+  // Mitteilungen (Push) an Handys und Computer, die sie aktiviert haben – über Firebase Cloud Messaging.
+  // Gesendet wird über den Telegram-Bot (siehe n8n/README.md, Abschnitt "Mitteilungen").
+  push: {
+    // Öffentlicher Schlüssel: Firebase Console → Projekteinstellungen → Cloud Messaging →
+    // Web-Push-Zertifikate → "Schlüsselpaar generieren". Leer = Button ausgeblendet.
+    vapidKey: "",
+    // n8n-Webhook, der ein Gerät für die Mitteilungen anmeldet (Workflow n8n/push-anmelden-workflow.json)
+    anmeldeUrl: "https://n8n.097eoi6.cserverhost.cloud/webhook/push-anmelden",
+  },
+
+  // Firebase-Projekt (für die Mitteilungen). Kein Geheimnis – identifiziert nur das Projekt.
+  firebase: {
+    apiKey: "AIzaSyD-O52FjJJPBUSOF5Pr3IAySRgsUqZD-0g",
+    authDomain: "logintestalmadina.firebaseapp.com",
+    projectId: "logintestalmadina",
+    storageBucket: "logintestalmadina.appspot.com",
+    messagingSenderId: "423749818722",
+    appId: "1:423749818722:web:41e871d62b67149fc3f43b",
+  },
+
   // Spenden
   donation: {
     paypal: "https://www.paypal.com/pools/c/8In6O5IFpd",

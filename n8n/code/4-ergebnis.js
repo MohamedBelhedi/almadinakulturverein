@@ -6,6 +6,7 @@ if (fehler.length) {
   const hinweis = fehler.some((f) => f.json.statusCode === 409)
     ? 'Gleichzeitig wurde etwas anderes geändert – bitte die Nachricht einfach noch einmal senden.'
     : 'Bitte später noch einmal versuchen oder den GitHub-Token prüfen.';
-  return [{ json: { chatId: info.chatId, antwort: `⚠️ Speichern fehlgeschlagen (HTTP ${code}). ${hinweis}` } }];
+  return [{ json: { ok: false, chatId: info.chatId, antwort: `⚠️ Speichern fehlgeschlagen (HTTP ${code}). ${hinweis}` } }];
 }
-return [{ json: { chatId: info.chatId, antwort: `✅ ${info.antwort}\nIn 1–2 Minuten auf der Webseite sichtbar.` } }];
+const push = info.mitteilung ? '\n🔔 Die Mitteilung geht in 2 Minuten raus.' : '';
+return [{ json: { ok: true, chatId: info.chatId, antwort: `✅ ${info.antwort}\nIn 1–2 Minuten auf der Webseite sichtbar.${push}` } }];

@@ -22,6 +22,9 @@ Webserver (z. B. GitHub Pages) hochladen.
 - **Als App installierbar (PWA):** `manifest.webmanifest` und Service Worker `sw.js`. Auf Android erscheint im Footer
   „App installieren“, auf dem iPhone ein Hinweis („Teilen → Zum Home-Bildschirm“). Bereits besuchte Seiten funktionieren
   auch offline. Nach größeren Änderungen an `sw.js` die Versionsnummer `CACHE` erhöhen.
+- **Mitteilungen (Push):** Besucher können unter „Neuigkeiten & Termine“ und im Footer Mitteilungen aktivieren.
+  Gesendet wird über Firebase Cloud Messaging, ausgelöst vom Telegram-Bot. Einrichtung: siehe
+  [`n8n/README.md`](n8n/README.md#mitteilungen-push). Solange `push.vapidKey` in `config.js` leer ist, bleibt der Button ausgeblendet.
 - Responsiv (Handy, Tablet, Desktop), barrierearm, ohne Google Fonts oder andere Tracker-CDNs
 
 ## Projektstruktur
@@ -54,6 +57,7 @@ Fast alles, was sich regelmäßig ändert, steht in **`assets/js/config.js`**:
 | `email`            | Kontaktadresse (Footer, Anmelde-Buttons, Impressum)               |
 | `social`           | Facebook-, YouTube- und WhatsApp-Links (leer = ausgeblendet)      |
 | `donation`         | PayPal-Link und optional IBAN                                     |
+| `push`, `firebase` | Mitteilungen: öffentlicher Web-Push-Schlüssel (VAPID), n8n-Anmeldeadresse, Firebase-Projekt |
 | `ramadan`          | Erster/letzter Fastentag (leer = automatisch nach Umm al-Qura), Betrag für Zakat al-Fitr, ab wie vielen Tagen vorher der Countdown erscheint (`countdownTage`) |
 | `jumua`            | Uhrzeit des Freitagsgebets und bis wann sie gilt (`gueltigBis`, JJJJ-MM-TT) |
 | `sistersOnlyDates` | Tage, an denen der Unterricht nur für Schwestern ist (`JJJJ-MM-TT`) |

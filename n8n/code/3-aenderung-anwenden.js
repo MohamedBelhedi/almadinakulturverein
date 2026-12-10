@@ -4,7 +4,7 @@ const vorher = $('Anfrage bauen').first().json;
 const res = $input.first().json;
 const inhalte = vorher.inhalte;
 
-const nurAntwort = (antwort) => [{ json: { aenderung: false, chatId: start.chatId, antwort } }];
+const nurAntwort = (antwort, mitteilung = null) => [{ json: { aenderung: false, chatId: start.chatId, antwort, mitteilung } }];
 
 if (start.fehler) return nurAntwort(`⚠️ ${start.fehler}`);
 if (res.type === 'error') return nurAntwort(`⚠️ Claude ist gerade nicht erreichbar (${res.error?.type || 'Fehler'}). Bitte später erneut versuchen.`);
@@ -38,11 +38,24 @@ const bildPfad = `assets/img/uploads/${stempel}.${endung}`;
 const dateien = [];
 let commitText;
 
+// Mitteilung (Push) für den Knoten "Mitteilung vorbereiten".
+// warten: Sekunden bis zum Senden – bei Änderungen an der Webseite, bis GitHub Pages sie veröffentlicht hat.
+let mitteilung = null;
+const neueMitteilung = (eintrag, anker, warten) => ({
+  de: { titel: eintrag.titel, text: eintrag.text || '' },
+  ar: eintrag.titel_ar ? { titel: eintrag.titel_ar, text: eintrag.text_ar || '' } : null,
+  anker,
+  warten,
+});
+
 switch (e.aktion) {
   case 'infoboard_hinzufuegen': {
     if (!start.bildBase64) return nurAntwort('Für das InfoBoard brauche ich ein Bild. Bitte schick das Bild mit einer kurzen Beschreibung.');
     dateien.push({ pfad: bildPfad, inhalt: start.bildBase64 });
     inhalte.infoboard.push({ id, bild: bildPfad, titel: text(e.titel) || '', titel_ar: text(e.titel_ar), stil: 'plakat' });
+    if (e.mitteilung === true && text(e.titel)) {
+      mitteilung = neueMitteilung({ titel: text(e.titel), titel_ar: text(e.titel_ar) }, '', 120);
+    }
     commitText = `InfoBoard: ${text(e.titel) || 'neues Bild'}`;
     break;
   }
@@ -59,11 +72,17 @@ switch (e.aktion) {
       eintrag.bild = bildPfad;
     }
     inhalte.neuigkeiten.push(eintrag);
+    if (e.mitteilung === true) mitteilung = neueMitteilung(eintrag, 'neuigkeiten', 120);
     // Abgelaufene Einträge aufräumen (älter als 30 Tage)
     const grenze = new Date(jetzt.getTime() - 30 * 864e5).toISOString().slice(0, 10);
     inhalte.neuigkeiten = inhalte.neuigkeiten.filter((n) => !n.bis || n.bis >= grenze);
     commitText = `Neuigkeit: ${eintrag.titel}`;
     break;
+  }
+  case 'mitteilung_senden': {
+    if (!text(e.titel)) return nurAntwort('Wie soll die Mitteilung lauten?');
+    const m = neueMitteilung({ titel: text(e.titel), text: text(e.text), titel_ar: text(e.titel_ar), text_ar: text(e.text_ar) }, '', 1);
+    return nurAntwort(`🔔 Mitteilung wird gesendet: „${m.de.titel}“`, m);
   }
   case 'gebetsplan_eintragen': {
     const plan = e.gebetsplan;
@@ -117,6 +136,7 @@ return dateien.map((d) => ({
     aenderung: true,
     chatId: start.chatId,
     antwort: e.antwort,
+    mitteilung,
     pfad: d.pfad,
     body: {
       message: `Telegram-Bot (${start.absender}): ${commitText}`,

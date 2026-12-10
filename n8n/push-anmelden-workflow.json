@@ -1,0 +1,203 @@
+{
+  "name": "Almadina – Mitteilungen: Gerät anmelden",
+  "nodes": [
+    {
+      "id": "c5028b23-2524-4ec4-a27c-35b740321d43",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "70a36a98-71df-4ad5-b4de-2fe81c3a0654",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "push-anmelden",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://almadinakulturverein.de"
+        }
+      }
+    },
+    {
+      "id": "61e4c962-c9c2-4c5c-8d61-0aad7d4bed13",
+      "name": "Token prüfen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Prüft die Anmeldung eines Geräts von der Webseite: { token, sprache }.\n// Speichert nichts: Das Gerät wird nur bei Firebase dem passenden Thema hinzugefügt.\nlet body = $input.first().json.body;\nif (typeof body === 'string') {\n  try { body = JSON.parse(body); } catch { body = {}; }\n}\nconst token = String(body?.token || '');\nconst sprache = body?.sprache === 'ar' ? 'ar' : 'de';\nif (!/^[\\w:-]{100,4096}$/.test(token)) return [{ json: { ok: false } }];\nreturn [{ json: { ok: true, token, thema: `neuigkeiten-${sprache}` } }];\n"
+      }
+    },
+    {
+      "id": "82dabf35-ff0f-4f3b-80cb-7737e0d3a553",
+      "name": "Gültig?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "173bf3fd-d512-4d0d-a754-e0edd6e769b0",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "750e43e2-0dcd-4eee-ae27-779a7b68c090",
+      "name": "Thema abonnieren",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://iid.googleapis.com/iid/v1/{{ $json.token }}/rel/topics/{{ $json.thema }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "access_token_auth",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "googleApi": {
+          "id": "",
+          "name": "Firebase Dienstkonto"
+        }
+      }
+    },
+    {
+      "id": "a5728ebd-e5e9-4f8c-bfb2-c05e3189e367",
+      "name": "Antwort OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: $json.statusCode === 200 }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode === 200 ? 200 : 502 }}"
+        }
+      }
+    },
+    {
+      "id": "39e205d2-f988-4dc3-9849-bd034ca92cf0",
+      "name": "Antwort ungültig",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        400
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\": false}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Token prüfen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token prüfen": {
+      "main": [
+        [
+          {
+            "node": "Gültig?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gültig?": {
+      "main": [
+        [
+          {
+            "node": "Thema abonnieren",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Antwort ungültig",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Thema abonnieren": {
+      "main": [
+        [
+          {
+            "node": "Antwort OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}
