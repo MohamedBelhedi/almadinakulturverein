@@ -39,6 +39,16 @@
       "bild": "assets/img/uploads/abu-zuher.jpg",
       "bildstil": "portrait",
       "termin": false
+    },
+    {
+      "id": "t20261210230139",
+      "termin": true,
+      "datum": "2027-01-01",
+      "bis": "2027-01-01",
+      "titel": "Test: Mitglieder-Jahresversammlung",
+      "text": "Die Mitglieder-Jahresversammlung findet am 01.01.2027 statt.",
+      "titel_ar": "اختبار: الاجتماع السنوي للأعضاء",
+      "text_ar": "يُعقد الاجتماع السنوي للأعضاء بتاريخ 01.01.2027."
     }
   ],
   "gebetsplan": {
