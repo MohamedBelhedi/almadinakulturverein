@@ -76,12 +76,12 @@ window.SITE_CONFIG = {
 
   // Firebase-Projekt (für die Mitteilungen). Kein Geheimnis – identifiziert nur das Projekt.
   firebase: {
-    apiKey: "AIzaSyD-O52FjJJPBUSOF5Pr3IAySRgsUqZD-0g",
-    authDomain: "logintestalmadina.firebaseapp.com",
-    projectId: "logintestalmadina",
-    storageBucket: "logintestalmadina.appspot.com",
-    messagingSenderId: "423749818722",
-    appId: "1:423749818722:web:41e871d62b67149fc3f43b",
+    apiKey: "AIzaSyBf63FTh-n1cOnMPzWO_V-zNwqvzIwNRfY",
+    authDomain: "almadina-mitteilung.firebaseapp.com",
+    projectId: "almadina-mitteilung",
+    storageBucket: "almadina-mitteilung.firebasestorage.app",
+    messagingSenderId: "519546058487",
+    appId: "1:519546058487:web:24db1a2a454f86c56ec5f2",
   },
 
   // Spenden
