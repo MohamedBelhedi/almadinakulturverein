@@ -88,7 +88,7 @@ Telegram-Bot → … → Mitteilung vorbereiten → 2 Min. warten → Firebase �
 ### Einrichtung (einmalig, ca. 15 Minuten)
 
 1. **Web-Push-Schlüssel:** [Firebase Console](https://console.firebase.google.com) → Projekt
-   `logintestalmadina` → ⚙️ *Projekteinstellungen → Cloud Messaging*.
+   `almadina-mitteilung` → ⚙️ *Projekteinstellungen → Cloud Messaging*.
    - Prüfen, dass **Firebase Cloud Messaging API (V1)** *aktiviert* ist.
    - Unten bei *Web-Push-Zertifikate* → **Schlüsselpaar generieren** und den angezeigten Schlüssel kopieren.
      Er ist öffentlich und kommt in [`assets/js/config.js`](../assets/js/config.js) bei `push.vapidKey`.
