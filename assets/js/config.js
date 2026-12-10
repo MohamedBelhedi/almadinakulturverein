@@ -69,7 +69,7 @@ window.SITE_CONFIG = {
   push: {
     // Öffentlicher Schlüssel: Firebase Console → Projekteinstellungen → Cloud Messaging →
     // Web-Push-Zertifikate → "Schlüsselpaar generieren". Leer = Button ausgeblendet.
-    vapidKey: "",
+    vapidKey: "BH2PBrTaxxSUPk1Qf5pMe7k8G5mK1dH8BdhX2iIp_MTkkgB5CXuH3CLEAohq8wpx2nZEjewSaTs7wWNFIKmD0fM",
     // n8n-Webhook, der ein Gerät für die Mitteilungen anmeldet (Workflow n8n/push-anmelden-workflow.json)
     anmeldeUrl: "https://n8n.097eoi6.cserverhost.cloud/webhook/push-anmelden",
   },
