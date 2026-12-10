@@ -1312,6 +1312,37 @@ select:user-invalid {
 }
 
 /* --------------------------------------------------------------------------
+   Mitteilungen (Push)
+   -------------------------------------------------------------------------- */
+
+.push-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 2rem;
+  text-align: center;
+}
+
+.push-box .small {
+  max-width: 36rem;
+  margin: 0;
+  color: var(--muted);
+}
+
+.site-footer .push-box {
+  flex-basis: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  margin-top: 0;
+  text-align: start;
+}
+
+.site-footer .push-box .small {
+  color: rgb(255 255 255 / 0.85);
+}
+
+/* --------------------------------------------------------------------------
    Schwebender WhatsApp-Button (Kontakt zum Vorstand)
    -------------------------------------------------------------------------- */
 

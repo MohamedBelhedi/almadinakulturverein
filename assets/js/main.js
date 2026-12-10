@@ -812,8 +812,12 @@
     if (box) box.hidden = true;
   });
 
+  const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isSecure = () => location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname);
+
   function initApp() {
-    if ("serviceWorker" in navigator && (location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname))) {
+    if ("serviceWorker" in navigator && isSecure()) {
       navigator.serviceWorker.register(siteUrl("sw.js")).catch((error) => console.warn("Service Worker:", error));
     }
     const box = $("[data-install]");
@@ -826,11 +830,164 @@
       box.hidden = true;
     });
     // iPhone/iPad (Safari kennt keinen Installations-Dialog): Hinweis anzeigen
-    const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    if (isIos && !standalone) {
+    if (isIos() && !isStandalone()) {
       box.hidden = false;
       $("[data-install-ios]", box).hidden = false;
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Mitteilungen (Push) über Firebase Cloud Messaging                  */
+  /* ------------------------------------------------------------------ */
+  // Das Firebase-SDK wird erst geladen, wenn jemand Mitteilungen aktiviert –
+  // vorher hat die Seite keinen Kontakt zu Google.
+  const FIREBASE_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
+  const PUSH_KEY = "almadina-mitteilungen";
+  const PUSH_REFRESH_DAYS = 7; // so oft prüfen, ob sich die Geräte-Kennung geändert hat
+  const PUSH_TEXT = {
+    de: {
+      on: "🔔 Mitteilungen aktivieren",
+      off: "🔕 Mitteilungen abbestellen",
+      busy: "Einen Moment …",
+      info: "Bei neuen Terminen und wichtigen Neuigkeiten eine Mitteilung aufs Handy bekommen.",
+      active: "Mitteilungen sind aktiv. Sie werden bei neuen Terminen und wichtigen Neuigkeiten benachrichtigt.",
+      enabled: "✅ Geschafft! Sie erhalten ab jetzt Mitteilungen.",
+      disabled: "Mitteilungen sind abbestellt.",
+      denied: "Mitteilungen sind in Ihrem Browser blockiert. Sie können sie in den Einstellungen des Browsers für diese Seite wieder erlauben.",
+      ios: "Auf dem iPhone: zuerst die App installieren (Teilen-Symbol → „Zum Home-Bildschirm“), dann die App öffnen und hier Mitteilungen aktivieren.",
+      error: "Das hat leider nicht geklappt. Bitte später noch einmal versuchen.",
+    },
+    ar: {
+      on: "🔔 تفعيل الإشعارات",
+      off: "🔕 إلغاء الإشعارات",
+      busy: "لحظة من فضلك …",
+      info: "احصل على إشعار على هاتفك عند المواعيد الجديدة والأخبار المهمة.",
+      active: "الإشعارات مفعّلة. ستصلك إشعارات عند المواعيد الجديدة والأخبار المهمة.",
+      enabled: "✅ تم! ستصلك الإشعارات من الآن.",
+      disabled: "تم إلغاء الإشعارات.",
+      denied: "الإشعارات محظورة في متصفحك. يمكنك السماح بها من جديد في إعدادات المتصفح لهذه الصفحة.",
+      ios: "على iPhone: ثبّت التطبيق أولاً (زر المشاركة ← «إضافة إلى الشاشة الرئيسية»)، ثم افتح التطبيق وفعّل الإشعارات هنا.",
+      error: "للأسف لم ينجح ذلك. يرجى المحاولة لاحقاً.",
+    },
+  }[lang];
+
+  const pushStore = {
+    get() {
+      try {
+        return JSON.parse(localStorage.getItem(PUSH_KEY) || "null");
+      } catch {
+        return null;
+      }
+    },
+    set(value) {
+      try {
+        if (value) localStorage.setItem(PUSH_KEY, JSON.stringify(value));
+        else localStorage.removeItem(PUSH_KEY);
+      } catch {
+        /* privater Modus: dann eben ohne Merken */
+      }
+    },
+  };
+
+  /** Gerät bei Firebase registrieren und über n8n für die Mitteilungen anmelden */
+  async function pushSubscribe() {
+    await navigator.serviceWorker.register(siteUrl("sw.js"));
+    const registration = await navigator.serviceWorker.ready;
+    const [{ initializeApp, getApps }, messagingSdk] = await Promise.all([
+      import(`${FIREBASE_SDK}firebase-app.js`),
+      import(`${FIREBASE_SDK}firebase-messaging.js`),
+    ]);
+    if (!(await messagingSdk.isSupported())) throw new Error("Push wird nicht unterstützt");
+    const app = getApps()[0] || initializeApp(config.firebase);
+    const token = await messagingSdk.getToken(messagingSdk.getMessaging(app), {
+      vapidKey: config.push.vapidKey,
+      serviceWorkerRegistration: registration,
+    });
+    if (!token) throw new Error("Keine Geräte-Kennung erhalten");
+    const saved = pushStore.get();
+    if (!saved || saved.token !== token || saved.sprache !== lang) {
+      const response = await fetch(config.push.anmeldeUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" }, // einfache Anfrage, kein CORS-Preflight nötig
+        body: JSON.stringify({ token, sprache: lang }),
+      });
+      if (!response.ok) throw new Error(`Anmeldung fehlgeschlagen (HTTP ${response.status})`);
+    }
+    pushStore.set({ token, sprache: lang, geprueft: Date.now() });
+  }
+
+  /** Mitteilungen abbestellen: Push-Abo des Browsers beenden, die Kennung wird damit ungültig */
+  async function pushUnsubscribe() {
+    try {
+      const registration = await navigator.serviceWorker.getRegistration(siteUrl("./"));
+      const subscription = await registration?.pushManager.getSubscription();
+      await subscription?.unsubscribe();
+    } finally {
+      pushStore.set(null);
+    }
+  }
+
+  function initPush() {
+    const boxes = $$("[data-push]");
+    const settings = config.push || {};
+    if (!boxes.length || !settings.vapidKey || !settings.anmeldeUrl || !config.firebase?.projectId) return;
+
+    const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && isSecure();
+    // iPhone im Browser (nicht als App installiert): kein Push möglich, aber Hinweis zeigen
+    if (!supported && !isIos()) return;
+
+    const currentState = () => {
+      if (!supported) return "ios";
+      if (Notification.permission === "denied") return "denied";
+      return Notification.permission === "granted" && pushStore.get() ? "active" : "off";
+    };
+    let state = currentState();
+
+    const render = (shown, message) => {
+      for (const box of boxes) {
+        box.hidden = false;
+        const button = $("[data-push-btn]", box);
+        button.hidden = shown === "denied";
+        button.disabled = shown === "busy";
+        button.textContent = shown === "busy" ? PUSH_TEXT.busy : shown === "active" ? PUSH_TEXT.off : PUSH_TEXT.on;
+        $("[data-push-info]", box).textContent =
+          message || (shown === "active" ? PUSH_TEXT.active : shown === "denied" ? PUSH_TEXT.denied : PUSH_TEXT.info);
+      }
+    };
+    render(state);
+
+    for (const box of boxes) {
+      $("[data-push-btn]", box).addEventListener("click", async () => {
+        if (state === "ios") return render(state, PUSH_TEXT.ios);
+        const before = state;
+        render("busy");
+        try {
+          if (before === "active") {
+            await pushUnsubscribe();
+            state = "off";
+            render(state, PUSH_TEXT.disabled);
+            return;
+          }
+          const permission = await Notification.requestPermission();
+          if (permission !== "granted") {
+            state = currentState();
+            return render(state);
+          }
+          await pushSubscribe();
+          state = "active";
+          render(state, PUSH_TEXT.enabled);
+        } catch (error) {
+          console.warn("Mitteilungen:", error);
+          state = currentState();
+          render(state, PUSH_TEXT.error);
+        }
+      });
+    }
+
+    // Die Geräte-Kennung kann sich ändern: gelegentlich still prüfen und neu anmelden
+    const saved = pushStore.get();
+    if (state === "active" && Date.now() - (saved.geprueft || 0) > PUSH_REFRESH_DAYS * 864e5) {
+      pushSubscribe().catch((error) => console.warn("Mitteilungen:", error));
     }
   }
 
@@ -842,6 +999,7 @@
     initJumua();
     initDialogs();
     initApp();
+    initPush();
     initWhatsApp();
 
     const content = await loadContent();

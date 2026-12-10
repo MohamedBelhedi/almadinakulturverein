@@ -18,6 +18,11 @@ Telegram  →  Zugriff prüfen  →  Inhalte laden (GitHub)  →  Claude  →  �
 | „Am 20.12. um 18 Uhr Elternabend für die Noor-Almadina-Schule“ | Termin unter „Neuigkeiten & Termine“ (auf Arabisch übersetzt), verschwindet nach dem Termin automatisch |
 | Foto des neuen Gebetsplans + „Gebetsplan Januar“ | Alle Zeiten des Monats werden eingetragen; die Webseite zeigt sie exakt an |
 | „Lösche das Kermes-Plakat“ | Eintrag wird entfernt |
+| „Mitteilung: Heute fällt der Unterricht aus“ | Nur eine Mitteilung (Push) an alle, die Mitteilungen aktiviert haben – ohne Eintrag auf der Webseite |
+
+Bei **neuen Neuigkeiten und Terminen** geht automatisch eine Mitteilung raus (2 Minuten später, wenn die
+Webseite aktualisiert ist). Wer das nicht möchte, schreibt „ohne Mitteilung“ dazu. Beim InfoBoard gibt es
+nur auf Wunsch eine Mitteilung („… und schick eine Mitteilung“).
 
 Bei Unklarheiten fragt der Bot nach. Ein Gebetsplan mit unlesbaren oder unplausiblen Zeiten wird
 **nicht** gespeichert. Der Bot nennt dann die betroffenen Tage.
@@ -69,6 +74,43 @@ Kosten: Eine Nachricht kostet nur wenige Cent (Modell Claude Opus 5.5). Ein Gebe
 Dem Bot zum Beispiel schreiben: „Neuigkeit: Test, bitte ignorieren, nur heute anzeigen“.
 Er antwortet mit ✅, nach 1–2 Minuten steht der Eintrag auf der Webseite. Danach: „Lösche den Test-Eintrag“.
 
+## Mitteilungen (Push)
+
+Besucher der Webseite können Mitteilungen aktivieren (Android, Windows, Mac; auf dem iPhone nur, wenn die
+Seite als App installiert ist). Der Telegram-Bot verschickt sie über **Firebase Cloud Messaging** an alle
+Geräte im Thema `neuigkeiten-de` bzw. `neuigkeiten-ar`. Kennungen werden nirgends bei uns gespeichert.
+
+```
+Webseite „Mitteilungen aktivieren“ → n8n „Gerät anmelden“ → Firebase (Thema neuigkeiten-de/-ar)
+Telegram-Bot → … → Mitteilung vorbereiten → 2 Min. warten → Firebase → Handys
+```
+
+### Einrichtung (einmalig, ca. 15 Minuten)
+
+1. **Web-Push-Schlüssel:** [Firebase Console](https://console.firebase.google.com) → Projekt
+   `logintestalmadina` → ⚙️ *Projekteinstellungen → Cloud Messaging*.
+   - Prüfen, dass **Firebase Cloud Messaging API (V1)** *aktiviert* ist.
+   - Unten bei *Web-Push-Zertifikate* → **Schlüsselpaar generieren** und den angezeigten Schlüssel kopieren.
+     Er ist öffentlich und kommt in [`assets/js/config.js`](../assets/js/config.js) bei `push.vapidKey`.
+     Erst danach erscheint der Button auf der Webseite.
+2. **Dienstkonto:** *Projekteinstellungen → Dienstkonten → Neuen privaten Schlüssel generieren*. Eine
+   JSON-Datei wird heruntergeladen. ⚠️ **Geheim** – nur in n8n eintragen, nie ins Repository und danach vom PC löschen.
+3. In n8n: *Credentials → Add credential → Google Service Account API*, Name **`Firebase Dienstkonto`**
+   - Service Account Email: `client_email` aus der JSON-Datei
+   - Private Key: `private_key` aus der JSON-Datei (komplett, mit `-----BEGIN PRIVATE KEY-----`)
+   - **Set up for use in HTTP Request node** einschalten, Scopes:
+     `https://www.googleapis.com/auth/firebase.messaging https://www.googleapis.com/auth/cloud-platform`
+4. Workflow **[`push-anmelden-workflow.json`](push-anmelden-workflow.json)** importieren, im Knoten
+   *Thema abonnieren* das Credential auswählen und veröffentlichen. Die Adresse
+   `https://<euer-n8n>/webhook/push-anmelden` muss mit `push.anmeldeUrl` in `config.js` übereinstimmen.
+   Der Workflow speichert keine Ausführungen, damit keine Geräte-Kennungen in n8n liegen bleiben.
+5. Den Telegram-Workflow neu importieren (oder die Knoten *Anfrage bauen*, *Änderung anwenden*, *Ergebnis*
+   aktualisieren und *Mitteilung vorbereiten*, *Warten bis veröffentlicht*, *Mitteilung senden*,
+   *Mitteilung prüfen* übernehmen). Im Knoten *Mitteilung senden* das Credential `Firebase Dienstkonto` wählen.
+
+**Test:** Auf dem Handy die Webseite öffnen → „Mitteilungen aktivieren“ → erlauben. Dann dem Bot schreiben:
+„Mitteilung: Test, bitte ignorieren“. Nach wenigen Sekunden kommt die Benachrichtigung.
+
 ## Fehlersuche
 
 In n8n unter **Executions** den letzten Durchlauf öffnen. Der fehlerhafte Knoten ist rot markiert.
@@ -79,9 +121,14 @@ In n8n unter **Executions** den letzten Durchlauf öffnen. Der fehlerhafte Knote
 | „… (billing_error)“ oder „credit balance“ | Kein Guthaben | Auf platform.claude.com unter Billing aufladen |
 | „Speichern fehlgeschlagen (HTTP 401/403/404)“ | GitHub-Token falsch oder abgelaufen | Credential `GitHub Token`: Value `Bearer github_pat_…`; Token-Rechte: nur dieses Repository, Contents: Read and write |
 | „Speichern fehlgeschlagen (HTTP 409)“ | Zwei Änderungen gleichzeitig | Nachricht einfach noch einmal senden |
+| „Die Mitteilung konnte nicht gesendet werden (HTTP 401/403)“ | Dienstkonto falsch | Credential `Firebase Dienstkonto` prüfen (E-Mail, kompletter Private Key, Scopes, „HTTP Request node“ eingeschaltet) |
+| „… (HTTP 404)“ | FCM-API aus oder falsches Projekt | In der Firebase Console *Cloud Messaging API (V1)* aktivieren; Projekt-ID in der Adresse des Knotens *Mitteilung senden* prüfen |
+| Webseite: „Das hat leider nicht geklappt“ beim Aktivieren | Workflow „Gerät anmelden“ nicht veröffentlicht, falscher `vapidKey` oder Credential fehlt | In n8n unter *Executions* nachsehen (dafür kurzzeitig das Speichern von Ausführungen einschalten) |
 | Bot antwortet gar nicht | Workflow nicht veröffentlicht oder Telegram-ID nicht freigeschaltet | Oben rechts **Publish**; ID in „Zugriff prüfen“ prüfen |
 
 ## Sicherheit
+- Mitteilungen kann nur der Telegram-Bot senden (über das Dienstkonto in n8n). Der Anmelde-Webhook kann
+  ein Gerät nur in die Empfängerliste eintragen, nicht senden.
 - Nachrichten von Personen, die nicht in `ERLAUBTE_IDS` stehen, werden ignoriert.
 - Der GitHub-Token darf nur Dateien in diesem einen Repository ändern.
 - Die Webseite zeigt nur Bilder aus `assets/img/` an und gibt Texte nie als HTML aus.
