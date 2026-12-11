@@ -25,6 +25,7 @@ Webserver (z. B. GitHub Pages) hochladen.
 - **Mitteilungen (Push):** Besucher können unter „Neuigkeiten & Termine“ und im Footer Mitteilungen aktivieren.
   Gesendet wird über Firebase Cloud Messaging, ausgelöst vom Telegram-Bot. Einrichtung: siehe
   [`n8n/README.md`](n8n/README.md#mitteilungen-push). Solange `push.vapidKey` in `config.js` leer ist, bleibt der Button ausgeblendet.
+- **Suchmaschinen:** `sitemap.xml`, `robots.txt`, strukturierte Daten (schema.org `Mosque` mit Adresse), Vorschaubild für WhatsApp/Facebook (`assets/img/og-bild.jpg`). Neue öffentliche Seiten in `sitemap.xml` eintragen.
 - Responsiv (Handy, Tablet, Desktop), barrierearm, ohne Google Fonts oder andere Tracker-CDNs
 
 ## Projektstruktur
