@@ -856,6 +856,9 @@
       denied: "Mitteilungen sind in Ihrem Browser blockiert. Sie können sie in den Einstellungen des Browsers für diese Seite wieder erlauben.",
       ios: "Auf dem iPhone: zuerst die App installieren (Teilen-Symbol → „Zum Home-Bildschirm“), dann die App öffnen und hier Mitteilungen aktivieren.",
       error: "Das hat leider nicht geklappt. Bitte später noch einmal versuchen.",
+      prayers: "Auch zu jeder Gebetszeit erinnern (5× täglich)",
+      prayersOn: "✅ Sie werden ab jetzt zu jeder Gebetszeit erinnert.",
+      prayersOff: "Die Erinnerung zu den Gebetszeiten ist ausgeschaltet.",
     },
     ar: {
       on: "🔔 تفعيل الإشعارات",
@@ -868,6 +871,9 @@
       denied: "الإشعارات محظورة في متصفحك. يمكنك السماح بها من جديد في إعدادات المتصفح لهذه الصفحة.",
       ios: "على iPhone: ثبّت التطبيق أولاً (زر المشاركة ← «إضافة إلى الشاشة الرئيسية»)، ثم افتح التطبيق وفعّل الإشعارات هنا.",
       error: "للأسف لم ينجح ذلك. يرجى المحاولة لاحقاً.",
+      prayers: "التذكير أيضاً عند كل وقت صلاة (5 مرات يومياً)",
+      prayersOn: "✅ سيصلك تذكير عند كل وقت صلاة من الآن.",
+      prayersOff: "تم إيقاف التذكير بأوقات الصلاة.",
     },
   }[lang];
 
@@ -890,7 +896,7 @@
   };
 
   /** Gerät bei Firebase registrieren und über n8n für die Mitteilungen anmelden */
-  async function pushSubscribe() {
+  async function pushSubscribe({ gebete = false, sprache = lang } = {}) {
     await navigator.serviceWorker.register(siteUrl("sw.js"));
     const registration = await navigator.serviceWorker.ready;
     const [{ initializeApp, getApps }, messagingSdk] = await Promise.all([
@@ -905,15 +911,16 @@
     });
     if (!token) throw new Error("Keine Geräte-Kennung erhalten");
     const saved = pushStore.get();
-    if (!saved || saved.token !== token || saved.sprache !== lang) {
+    if (!saved || saved.token !== token || saved.sprache !== sprache || Boolean(saved.gebete) !== gebete) {
       const response = await fetch(config.push.anmeldeUrl, {
         method: "POST",
         headers: { "Content-Type": "text/plain" }, // einfache Anfrage, kein CORS-Preflight nötig
-        body: JSON.stringify({ token, sprache: lang }),
+        // gebetszeiten: true/false trägt das Gerät in die Liste für Gebetszeit-Erinnerungen ein bzw. aus
+        body: JSON.stringify({ token, sprache, gebetszeiten: gebete }),
       });
       if (!response.ok) throw new Error(`Anmeldung fehlgeschlagen (HTTP ${response.status})`);
     }
-    pushStore.set({ token, sprache: lang, geprueft: Date.now() });
+    pushStore.set({ token, sprache, gebete, geprueft: Date.now() });
   }
 
   /** Mitteilungen abbestellen: Push-Abo des Browsers beenden, die Kennung wird damit ungültig */
@@ -943,9 +950,23 @@
     };
     let state = currentState();
 
+    // Schalter "zu jeder Gebetszeit erinnern" (in jeder Box einer, immer gleich gestellt)
+    let gebete = Boolean(pushStore.get()?.gebete);
+    for (const box of boxes) {
+      const label = document.createElement("label");
+      label.className = "push-opt";
+      label.innerHTML = '<input type="checkbox" data-push-gebete> <span></span>';
+      $("span", label).textContent = PUSH_TEXT.prayers;
+      $("[data-push-info]", box).before(label);
+    }
+
     const render = (shown, message) => {
       for (const box of boxes) {
         box.hidden = false;
+        const option = $("[data-push-gebete]", box);
+        option.checked = gebete;
+        option.disabled = shown === "busy";
+        option.closest("label").hidden = shown === "denied" || shown === "ios";
         const button = $("[data-push-btn]", box);
         button.hidden = shown === "denied";
         button.disabled = shown === "busy";
@@ -973,7 +994,7 @@
             state = currentState();
             return render(state);
           }
-          await pushSubscribe();
+          await pushSubscribe({ gebete });
           state = "active";
           render(state, PUSH_TEXT.enabled);
         } catch (error) {
@@ -982,12 +1003,31 @@
           render(state, PUSH_TEXT.error);
         }
       });
+
+      $("[data-push-gebete]", box).addEventListener("change", async (event) => {
+        const wanted = event.target.checked;
+        if (state !== "active") {
+          // Noch nicht aktiviert: Wunsch merken, er wird beim Aktivieren mitgeschickt
+          gebete = wanted;
+          return render(state);
+        }
+        gebete = wanted;
+        render("busy");
+        try {
+          await pushSubscribe({ gebete: wanted, sprache: pushStore.get()?.sprache || lang });
+          render(state, wanted ? PUSH_TEXT.prayersOn : PUSH_TEXT.prayersOff);
+        } catch (error) {
+          console.warn("Mitteilungen:", error);
+          gebete = !wanted;
+          render(state, PUSH_TEXT.error);
+        }
+      });
     }
 
     // Die Geräte-Kennung kann sich ändern: gelegentlich still prüfen und neu anmelden
     const saved = pushStore.get();
     if (state === "active" && Date.now() - (saved.geprueft || 0) > PUSH_REFRESH_DAYS * 864e5) {
-      pushSubscribe().catch((error) => console.warn("Mitteilungen:", error));
+      pushSubscribe({ gebete: Boolean(saved.gebete), sprache: saved.sprache || lang }).catch((error) => console.warn("Mitteilungen:", error));
     }
   }
 

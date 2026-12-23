@@ -7,7 +7,7 @@
  * - Fremde Server (z. B. Gebetszeiten-API): werden nicht zwischengespeichert.
  * - Mitteilungen (Push über Firebase Cloud Messaging): werden angezeigt, ein Tippen öffnet die Seite.
  */
-const CACHE = "almadina-v2";
+const CACHE = "almadina-v3";
 const START = ["./", "./index.html", "./routing/arabic.html", "./manifest.webmanifest", "./assets/img/icon-192.png"];
 
 self.addEventListener("install", (event) => {
@@ -81,6 +81,8 @@ self.addEventListener("push", (event) => {
       lang: arabisch ? "ar" : "de",
       dir: arabisch ? "rtl" : "auto",
       data: { link: data.link || "./" },
+      // gleiche Kennung (z. B. "gebet") ersetzt die vorige Mitteilung statt sie zu stapeln
+      ...(data.tag ? { tag: data.tag, renotify: true } : {}),
     })
   );
 });
