@@ -108,6 +108,25 @@ Telegram-Bot → … → Mitteilung vorbereiten → 2 Min. warten → Firebase �
    aktualisieren und *Mitteilung vorbereiten*, *Warten bis veröffentlicht*, *Mitteilung senden*,
    *Mitteilung prüfen* übernehmen). Im Knoten *Mitteilung senden* das Credential `Firebase Dienstkonto` wählen.
 
+### Erinnerung zu jeder Gebetszeit
+
+Unter dem Mitteilungen-Button gibt es den Schalter **„Auch zu jeder Gebetszeit erinnern (5× täglich)“**.
+Wer ihn einschaltet, kommt zusätzlich in das Thema `gebetszeiten-de` bzw. `gebetszeiten-ar`.
+
+Der Workflow **[`gebetszeiten-workflow.json`](gebetszeiten-workflow.json)** läuft jede Minute:
+- Er nimmt die Zeiten des Tages aus dem Gebetsplan in `inhalte.json`, ohne Plan für den Monat aus der Aladhan-API
+  mit denselben Einstellungen wie `config.js`.
+- Zu Fajr, Dhuhr, Asr, Maghrib und Isha sendet er „🕌 Dhuhr – Es ist 12:26 Uhr …“ (Shuruq nicht).
+- Freitags kommt statt Dhuhr das **Freitagsgebet** zur Uhrzeit aus `config.js` (`jumua`).
+- Im **Ramadan** heißt Fajr „Fastenbeginn“ und Maghrib „Zeit für den Iftar“.
+- Läuft n8n kurz nicht, holt er die Mitteilung bis zu 5 Minuten später nach. Ältere Mitteilungen stellt
+  Firebase nicht mehr zu (nach 20 Minuten), und jede neue ersetzt die vorige auf dem Handy.
+
+Einrichten: Workflow importieren, im Knoten *Mitteilung senden* das Credential `Firebase Dienstkonto` wählen,
+speichern und aktivieren. Erfolgreiche Läufe werden nicht gespeichert (sonst 1440 Einträge am Tag), Fehler schon.
+Ändern sich die Einstellungen der Gebetszeiten in `config.js` (`prayer`), die Werte oben im Knoten
+*Gebetszeit fällig?* (`API`) ebenfalls anpassen.
+
 **Test:** Auf dem Handy die Webseite öffnen → „Mitteilungen aktivieren“ → erlauben. Dann dem Bot schreiben:
 „Mitteilung: Test, bitte ignorieren“. Nach wenigen Sekunden kommt die Benachrichtigung.
 

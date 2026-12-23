@@ -30,7 +30,7 @@
         300
       ],
       "parameters": {
-        "jsCode": "// Prüft die Anmeldung eines Geräts von der Webseite: { token, sprache }.\n// Speichert nichts: Das Gerät wird nur bei Firebase dem passenden Thema hinzugefügt.\nlet body = $input.first().json.body;\nif (typeof body === 'string') {\n  try { body = JSON.parse(body); } catch { body = {}; }\n}\nconst token = String(body?.token || '');\nconst sprache = body?.sprache === 'ar' ? 'ar' : 'de';\nif (!/^[\\w:-]{100,4096}$/.test(token)) return [{ json: { ok: false } }];\nreturn [{ json: { ok: true, token, thema: `neuigkeiten-${sprache}` } }];\n"
+        "jsCode": "// Prüft die Anmeldung eines Geräts von der Webseite: { token, sprache, gebetszeiten }.\n// Speichert nichts: Das Gerät wird nur bei Firebase in Themen (Empfängerlisten) ein- oder ausgetragen.\n//   neuigkeiten-de / neuigkeiten-ar     Neuigkeiten und Termine (immer)\n//   gebetszeiten-de / gebetszeiten-ar   Erinnerung zu jeder Gebetszeit (nur wenn gewünscht)\nlet body = $input.first().json.body;\nif (typeof body === 'string') {\n  try { body = JSON.parse(body); } catch { body = {}; }\n}\nconst token = String(body?.token || '');\nif (!/^[\\w:-]{100,4096}$/.test(token)) return [{ json: { ok: false } }];\n\nconst sprache = body?.sprache === 'ar' ? 'ar' : 'de';\nconst andere = sprache === 'ar' ? 'de' : 'ar';\nconst schritte = [\n  ['batchAdd', `neuigkeiten-${sprache}`],\n  ['batchRemove', `neuigkeiten-${andere}`], // Sprache gewechselt: alte Liste verlassen\n];\n// Ältere Webseiten-Versionen schicken \"gebetszeiten\" nicht mit: dann nichts daran ändern\nif (body?.gebetszeiten === true) schritte.push(['batchAdd', `gebetszeiten-${sprache}`], ['batchRemove', `gebetszeiten-${andere}`]);\nif (body?.gebetszeiten === false) schritte.push(['batchRemove', `gebetszeiten-${sprache}`], ['batchRemove', `gebetszeiten-${andere}`]);\n\nreturn schritte.map(([aktion, thema]) => ({\n  json: { ok: true, aktion, thema, body: { to: `/topics/${thema}`, registration_tokens: [token] } },\n}));\n"
       }
     },
     {
@@ -77,7 +77,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=https://iid.googleapis.com/iid/v1/{{ $json.token }}/rel/topics/{{ $json.thema }}",
+        "url": "=https://iid.googleapis.com/iid/v1:{{ $json.aktion }}",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleApi",
         "sendHeaders": true,
@@ -89,6 +89,9 @@
             }
           ]
         },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
         "options": {
           "response": {
             "response": {
@@ -111,14 +114,14 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        880,
+        1100,
         200
       ],
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({ ok: $json.statusCode === 200 }) }}",
+        "responseBody": "={{ JSON.stringify({ ok: $json.ok }) }}",
         "options": {
-          "responseCode": "={{ $json.statusCode === 200 ? 200 : 502 }}"
+          "responseCode": "={{ $json.ok ? 200 : 502 }}"
         }
       }
     },
@@ -137,6 +140,19 @@
         "options": {
           "responseCode": 400
         }
+      }
+    },
+    {
+      "id": "79bfd971-992b-4ddf-a112-a8f3e1850575",
+      "name": "Ergebnis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Fasst die Antworten von Firebase zu einer Antwort für die Webseite zusammen.\n// Entscheidend sind die Eintragungen (batchAdd); ein Austragen aus einer Liste,\n// in der das Gerät gar nicht war, ist kein Fehler.\nconst schritte = $('Token prüfen').all();\nconst antworten = $input.all();\nconst ok = antworten.length > 0 && antworten.every((r, i) =>\n  r.json.statusCode === 200 || schritte[i]?.json.aktion === 'batchRemove'\n);\nreturn [{ json: { ok } }];\n"
       }
     }
   ],
@@ -182,6 +198,17 @@
       ]
     },
     "Thema abonnieren": {
+      "main": [
+        [
+          {
+            "node": "Ergebnis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ergebnis": {
       "main": [
         [
           {

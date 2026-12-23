@@ -1330,6 +1330,25 @@ select:user-invalid {
   color: var(--muted);
 }
 
+.push-opt {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.push-opt input {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--green-700);
+  flex: none;
+}
+
+.site-footer .push-opt input {
+  accent-color: var(--gold-500);
+}
+
 .site-footer .push-box {
   flex-basis: 100%;
   flex-direction: row;

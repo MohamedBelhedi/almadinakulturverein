@@ -1,0 +1,96 @@
+{
+  "name": "Almadina – Mitteilungen zu den Gebetszeiten",
+  "nodes": [
+    {
+      "id": "a615a381-4005-40ea-8695-24d8fda11a60",
+      "name": "Jede Minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "156a446e-1078-4ffe-a157-d161d8e317d6",
+      "name": "Gebetszeit fällig?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Läuft jede Minute. Prüft, ob gerade eine Gebetszeit beginnt, und baut dann die\n// Mitteilung für Firebase – auf Deutsch (Thema gebetszeiten-de) und Arabisch (gebetszeiten-ar).\n// Die Zeiten kommen wie auf der Webseite aus dem eigenen Gebetsplan (inhalte.json);\n// fehlt der Plan für den Monat, aus der Aladhan-API mit denselben Einstellungen wie config.js.\nconst SEITE = 'https://almadinakulturverein.de/';\nconst NACHHOLEN_MIN = 5; // verspätete Läufe senden die Mitteilung bis zu 5 Minuten später noch\nconst API = {\n  latitude: '52.2899', longitude: '8.9165', method: '99', methodSettings: '12,null,12',\n  school: '0', tune: '0,-29,-4,3,4,6,0,26,0', timezonestring: 'Europe/Berlin',\n};\n// Reihenfolge im Gebetsplan: Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha (Shuruq ist kein Gebet)\nconst GEBETE = [\n  { i: 0, de: 'Fajr', ar: 'صلاة الفجر' },\n  { i: 2, de: 'Dhuhr', ar: 'صلاة الظهر' },\n  { i: 3, de: 'Asr', ar: 'صلاة العصر' },\n  { i: 4, de: 'Maghrib', ar: 'صلاة المغرب' },\n  { i: 5, de: 'Isha', ar: 'صلاة العشاء' },\n];\n\nconst teile = Object.fromEntries(\n  new Intl.DateTimeFormat('en-GB', {\n    timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',\n    hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short',\n  }).formatToParts(new Date()).map((p) => [p.type, p.value])\n);\nconst heute = `${teile.year}-${teile.month}-${teile.day}`;\nconst jetzt = Number(teile.hour) * 60 + Number(teile.minute);\nconst minuten = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };\nconst istZeit = (t) => /^\\d{1,2}:\\d{2}$/.test(String(t));\n\n// Merkt sich pro Tag die Zeiten und was schon gesendet wurde (nur im aktiven Workflow gespeichert)\nconst speicher = $getWorkflowStaticData('global');\nif (speicher.tag !== heute) {\n  speicher.tag = heute;\n  speicher.zeiten = null;\n  speicher.jumua = null;\n  speicher.gesendet = [];\n}\n\nif (!speicher.zeiten) {\n  let zeiten = null;\n  try {\n    const inhalte = await this.helpers.httpRequest({ url: `${SEITE}assets/data/inhalte.json?t=${Date.now()}`, json: true });\n    const plan = inhalte?.gebetsplan?.[heute.slice(0, 7)]?.[String(Number(teile.day))];\n    if (Array.isArray(plan) && plan.length === 6 && plan.every(istZeit)) zeiten = plan;\n  } catch { /* dann eben die API */ }\n  if (!zeiten) {\n    try {\n      const qs = new URLSearchParams(API).toString();\n      const r = await this.helpers.httpRequest({ url: `https://api.aladhan.com/v1/timings/${teile.day}-${teile.month}-${teile.year}?${qs}`, json: true });\n      const t = r?.data?.timings || {};\n      zeiten = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].map((k) => String(t[k] || '').slice(0, 5));\n      if (!zeiten.every(istZeit)) zeiten = null;\n    } catch { zeiten = null; }\n  }\n  if (!zeiten) return []; // nächste Minute erneut versuchen\n  speicher.zeiten = zeiten;\n\n  // Freitagsgebet: Uhrzeit aus config.js (jumua.uhrzeit, gültig bis jumua.gueltigBis)\n  if (teile.weekday === 'Fri') {\n    try {\n      const cfg = await this.helpers.httpRequest({ url: `${SEITE}assets/js/config.js?t=${Date.now()}`, json: false });\n      const m = String(cfg).match(/jumua:\\s*\\{[^}]*?uhrzeit:\\s*\"(\\d{1,2}:\\d{2})\"[^}]*?gueltigBis:\\s*\"(\\d{4}-\\d{2}-\\d{2})\"/);\n      if (m && heute <= m[2]) speicher.jumua = m[1];\n    } catch { /* ohne Freitagsgebet-Zeit: normale Dhuhr-Mitteilung */ }\n  }\n}\n\n// Ramadan (Umm-al-Qura-Kalender): Fajr = Fastenbeginn, Maghrib = Iftar\nlet ramadan = false;\ntry {\n  const monat = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { month: 'numeric', timeZone: 'Europe/Berlin' }).format(new Date());\n  ramadan = Number(monat) === 9;\n} catch { /* ohne Ramadan-Text */ }\n\nconst faellig = [];\nfor (const g of GEBETE) {\n  let zeit = speicher.zeiten[g.i];\n  let name = { de: g.de, deText: g.de, ar: g.ar };\n  let zusatz = { de: '', ar: '' };\n  if (g.de === 'Dhuhr' && speicher.jumua) {\n    zeit = speicher.jumua;\n    name = { de: 'Freitagsgebet', deText: 'das Freitagsgebet', ar: 'صلاة الجمعة' };\n  }\n  if (ramadan && g.de === 'Fajr') zusatz = { de: ' – Fastenbeginn', ar: ' – بداية الصيام' };\n  if (ramadan && g.de === 'Maghrib') zusatz = { de: ' – Zeit für den Iftar', ar: ' – حان وقت الإفطار' };\n  const start = minuten(zeit);\n  if (jetzt >= start && jetzt < start + NACHHOLEN_MIN && !speicher.gesendet.includes(g.de)) {\n    speicher.gesendet.push(g.de);\n    faellig.push({ zeit: zeit.padStart(5, '0'), name, zusatz });\n  }\n}\n\nconst nachricht = (sprache, titel, text, link) => ({\n  message: {\n    topic: `gebetszeiten-${sprache}`,\n    webpush: {\n      headers: { Urgency: 'high', TTL: '1200' }, // nach 20 Minuten nicht mehr zustellen\n      data: { titel, text, link, sprache, tag: 'gebet' },\n    },\n  },\n});\n\nreturn faellig.flatMap(({ zeit, name, zusatz }) => [\n  { json: { body: nachricht('de', `🕌 ${name.de}${zusatz.de}`, `Es ist ${zeit} Uhr – Zeit für ${name.deText}. Almadina Moschee Minden`, './#gebetszeiten') } },\n  { json: { body: nachricht('ar', `🕌 ${name.ar}${zusatz.ar}`, `حان الآن وقت ${name.ar} (${zeit}) – مسجد المدينة، مندن`, 'routing/arabic.html#gebetszeiten') } },\n]);\n"
+      }
+    },
+    {
+      "id": "0bac97b4-b464-45d5-a1b0-acd9290f4c64",
+      "name": "Mitteilung senden",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://fcm.googleapis.com/v1/projects/almadina-mitteilung/messages:send",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "credentials": {
+        "googleApi": {
+          "id": "",
+          "name": "Firebase Dienstkonto"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Jede Minute": {
+      "main": [
+        [
+          {
+            "node": "Gebetszeit fällig?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gebetszeit fällig?": {
+      "main": [
+        [
+          {
+            "node": "Mitteilung senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true
+  },
+  "pinData": {}
+}
