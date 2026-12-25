@@ -118,6 +118,10 @@ Der Workflow **[`gebetszeiten-workflow.json`](gebetszeiten-workflow.json)** läu
   mit denselben Einstellungen wie `config.js`.
 - Zu Fajr, Dhuhr, Asr, Maghrib und Isha sendet er „🕌 Dhuhr – Es ist 12:26 Uhr …“ (Shuruq nicht).
 - Freitags kommt statt Dhuhr das **Freitagsgebet** zur Uhrzeit aus `config.js` (`jumua`).
+- Freitags kommt außerdem **45 Minuten vorher** eine Erinnerung „🕌 Heute Freitagsgebet um 13:15 Uhr“ an **alle**,
+  die Mitteilungen aktiviert haben (Themen `neuigkeiten-de/-ar`), also auch ohne Gebetszeit-Haken.
+  Die Vorlaufzeit steht oben im Knoten *Gebetszeit fällig?* (`JUMUA_VORLAUF_MIN`). Ist in `config.js` keine gültige
+  Jumua-Zeit eingetragen (`gueltigBis` abgelaufen), entfällt die Erinnerung.
 - Im **Ramadan** heißt Fajr „Fastenbeginn“ und Maghrib „Zeit für den Iftar“.
 - Läuft n8n kurz nicht, holt er die Mitteilung bis zu 5 Minuten später nach. Ältere Mitteilungen stellt
   Firebase nicht mehr zu (nach 20 Minuten), und jede neue ersetzt die vorige auf dem Handy.
