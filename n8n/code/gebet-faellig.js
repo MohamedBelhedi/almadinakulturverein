@@ -4,6 +4,9 @@
 // fehlt der Plan für den Monat, aus der Aladhan-API mit denselben Einstellungen wie config.js.
 const SEITE = 'https://almadinakulturverein.de/';
 const NACHHOLEN_MIN = 5; // verspätete Läufe senden die Mitteilung bis zu 5 Minuten später noch
+// Freitags: Erinnerung so viele Minuten vor dem Freitagsgebet – an ALLE, die Mitteilungen
+// aktiviert haben (Themen neuigkeiten-de/-ar), nicht nur an die Gebetszeit-Liste
+const JUMUA_VORLAUF_MIN = 45;
 const API = {
   latitude: '52.2899', longitude: '8.9165', method: '99', methodSettings: '12,null,12',
   school: '0', tune: '0,-29,-4,3,4,6,0,26,0', timezonestring: 'Europe/Berlin',
@@ -91,17 +94,36 @@ for (const g of GEBETE) {
   }
 }
 
-const nachricht = (sprache, titel, text, link) => ({
+const nachricht = (thema, sprache, titel, text, link, tag) => ({
   message: {
-    topic: `gebetszeiten-${sprache}`,
+    topic: `${thema}-${sprache}`,
     webpush: {
       headers: { Urgency: 'high', TTL: '1200' }, // nach 20 Minuten nicht mehr zustellen
-      data: { titel, text, link, sprache, tag: 'gebet' },
+      data: { titel, text, link, sprache, tag },
     },
   },
 });
 
-return faellig.flatMap(({ zeit, name, zusatz }) => [
-  { json: { body: nachricht('de', `🕌 ${name.de}${zusatz.de}`, `Es ist ${zeit} Uhr – Zeit für ${name.deText}. Almadina Moschee Minden`, './#gebetszeiten') } },
-  { json: { body: nachricht('ar', `🕌 ${name.ar}${zusatz.ar}`, `حان الآن وقت ${name.ar} (${zeit}) – مسجد المدينة، مندن`, 'routing/arabic.html#gebetszeiten') } },
+const ausgabe = faellig.flatMap(({ zeit, name, zusatz }) => [
+  { json: { body: nachricht('gebetszeiten', 'de', `🕌 ${name.de}${zusatz.de}`, `Es ist ${zeit} Uhr – Zeit für ${name.deText}. Almadina Moschee Minden`, './#gebetszeiten', 'gebet') } },
+  { json: { body: nachricht('gebetszeiten', 'ar', `🕌 ${name.ar}${zusatz.ar}`, `حان الآن وقت ${name.ar} (${zeit}) – مسجد المدينة، مندن`, 'routing/arabic.html#gebetszeiten', 'gebet') } },
 ]);
+
+// Erinnerung an das Freitagsgebet (nur wenn in config.js eine gültige Uhrzeit steht)
+if (speicher.jumua) {
+  const start = minuten(speicher.jumua) - JUMUA_VORLAUF_MIN;
+  if (jetzt >= start && jetzt < start + NACHHOLEN_MIN && !speicher.gesendet.includes('jumua-erinnerung')) {
+    speicher.gesendet.push('jumua-erinnerung');
+    const zeit = speicher.jumua.padStart(5, '0');
+    ausgabe.push(
+      { json: { body: nachricht('neuigkeiten', 'de', `🕌 Heute Freitagsgebet um ${zeit} Uhr`,
+        `In ${JUMUA_VORLAUF_MIN} Minuten beginnt das Freitagsgebet in der Almadina Moschee. Denkt an Sure al-Kahf und kommt rechtzeitig.`,
+        './#gebetszeiten', 'jumua') } },
+      { json: { body: nachricht('neuigkeiten', 'ar', `🕌 صلاة الجمعة اليوم الساعة ${zeit}`,
+        `تبدأ صلاة الجمعة في مسجد المدينة بعد ${JUMUA_VORLAUF_MIN} دقيقة. لا تنسوا قراءة سورة الكهف والحضور مبكراً.`,
+        'routing/arabic.html#gebetszeiten', 'jumua') } },
+    );
+  }
+}
+
+return ausgabe;
